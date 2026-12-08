@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "preuseutilities",
+  "version": "${version}",
+  "name": "PreUse Utilities",
+  "description": "Client-side utilities to enlarge selected ground items and protect selected items from accidental drops.",
+  "authors": [
+    "PreUse"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.preuse.preuseutilities.PreUseUtilitiesClient"
+    ]
+  },
+  "mixins": [
+    "preuseutilities.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
