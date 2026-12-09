@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import dev.preuse.preuseutilities.PreUseUtilitiesClient;
+import dev.preuse.preuseutilities.gui.theme.GuiTheme;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -38,6 +39,7 @@ public final class PreUseConfig {
 
 	private boolean enlargeEnabled = true;
 	private boolean dropProtectionEnabled = true;
+	private String guiTheme = GuiTheme.CLASSIC_GRAY.name();
 	private Map<String, Float> itemScales = new LinkedHashMap<>();
 	private Set<String> blockedItems = new LinkedHashSet<>();
 
@@ -63,6 +65,7 @@ public final class PreUseConfig {
 			if (data != null) {
 				this.enlargeEnabled = data.enlargeEnabled;
 				this.dropProtectionEnabled = data.dropProtectionEnabled;
+				this.guiTheme = GuiTheme.byName(data.guiTheme).name();
 				this.itemScales = data.itemScales != null ? new LinkedHashMap<>(data.itemScales) : new LinkedHashMap<>();
 				this.blockedItems = data.blockedItems != null ? new LinkedHashSet<>(data.blockedItems) : new LinkedHashSet<>();
 			}
@@ -70,6 +73,7 @@ public final class PreUseConfig {
 			PreUseUtilitiesClient.LOGGER.warn("Failed to load config from {}, using defaults", CONFIG_PATH, e);
 			this.enlargeEnabled = true;
 			this.dropProtectionEnabled = true;
+			this.guiTheme = GuiTheme.CLASSIC_GRAY.name();
 			this.itemScales = new LinkedHashMap<>();
 			this.blockedItems = new LinkedHashSet<>();
 		}
@@ -81,6 +85,7 @@ public final class PreUseConfig {
 		ConfigData data = new ConfigData();
 		data.enlargeEnabled = this.enlargeEnabled;
 		data.dropProtectionEnabled = this.dropProtectionEnabled;
+		data.guiTheme = GuiTheme.byName(this.guiTheme).name();
 		data.itemScales = new LinkedHashMap<>(this.itemScales);
 		data.blockedItems = new LinkedHashSet<>(this.blockedItems);
 
@@ -213,9 +218,18 @@ public final class PreUseConfig {
 		this.dropProtectionEnabled = dropProtectionEnabled;
 	}
 
+	public synchronized GuiTheme getTheme() {
+		return GuiTheme.byName(this.guiTheme);
+	}
+
+	public synchronized void setTheme(GuiTheme theme) {
+		this.guiTheme = (theme != null ? theme : GuiTheme.CLASSIC_GRAY).name();
+	}
+
 	private static final class ConfigData {
 		boolean enlargeEnabled = true;
 		boolean dropProtectionEnabled = true;
+		String guiTheme = GuiTheme.CLASSIC_GRAY.name();
 		Map<String, Float> itemScales = new LinkedHashMap<>();
 		Set<String> blockedItems = new LinkedHashSet<>();
 	}

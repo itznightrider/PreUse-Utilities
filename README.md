@@ -1,33 +1,46 @@
 # PreUse Utilities
 
-Client-side Fabric mod for **Minecraft 1.21.11** featuring customizable ground item scaling and silent drop protection, built with a clean Vanilla Minecraft UI.
+Client-side Fabric mod for **Minecraft 1.21.11** featuring customizable ground item scaling, silent drop protection, and a themed custom ClickGUI.
 
 ## Features
 
-### Menu (Right Shift)
-- Press **Right Shift** (`RSHIFT`) in-game or while inside your inventory and other container screens to open the **PreUse Utilities** menu.
-- Styled to match Vanilla Minecraft screens.
+### Modern ClickGUI Menu (Right Shift)
+- Press **Right Shift** (`RSHIFT`) in-game or while inside your inventory and container screens to open the custom **PreUse Utilities** ClickGUI.
+- Features dark translucent panels, gradient backgrounds, animated hover highlights, smooth scrolling, and collapsible sections (**Item Utilities**, **Drop Tweaks**, **GUI - Design**).
 - Rebindable in **Options → Controls → Key Binds** under the **PreUse Utilities** category.
-- Divided into two sections: **Item Utilities** and **Drop Tweaks**.
 
 ### Item Utilities (Enlarge Ground Items)
-- Searchable list of all Minecraft items (search by display name or item ID, plus a **Show: All / Show: Selected** filter).
-- Toggle enlargement per item and configure a fixed scale factor from **1.00x to 5.00x** in **0.25x** steps (defaults to **2.00x**).
+- Collapsible section with a master **ON / OFF** toggle switch in the header.
+- Built-in search bar (search by display name or item ID) and an **All / Selected** filter pill.
+- Per-item toggle switch and smooth horizontal scale slider from **1.00x to 5.00x** in **0.25x** steps (defaults to **2.00x**).
 - Purely visual scaling applied during rendering — normal Vanilla ground rotation and bobbing animations remain completely intact.
-- Master **Enlarge Ground Items: ON / OFF** toggle in the main menu.
 
 ### Drop Tweaks (Drop Protection)
-- Searchable list of all Minecraft items to toggle **Blocked / Allowed** per item.
+- Collapsible section with a master **ON / OFF** toggle switch in the header.
+- Searchable item list with **All / Selected** filter and **BLOCKED / ALLOWED** pills per item.
 - Matches by item type only, ignoring enchantments, custom names, and NBT/components.
 - Silently blocks dropping protected items via:
   - Pressing `Q` (single item drop)
   - Pressing `Ctrl + Q` (full stack drop)
   - Clicking or dragging items outside the inventory/container screen (including Survival and Creative screens)
-- Master **Drop Protection: ON / OFF** toggle in the main menu.
+
+### GUI - Design (10 Built-In Themes)
+- Collapsible **GUI - Design** section displaying the currently active theme name in the header and a **5 × 2** grid of live visual preview cards.
+- Selecting any card immediately updates panel gradients, borders, accents, and seasonal effects across the entire menu:
+  1. **Classic Gray** (`CLASSIC_GRAY`) — Dark gray background with light gray borders and accents
+  2. **Neon** (`NEON`) — Deep dark purple/black background with cyan border and cyan/magenta accents
+  3. **Wood** (`WOOD`) — Warm brown tones with light tan accents
+  4. **Ocean** (`OCEAN`) — Deep sea blue gradient with light blue/royal blue accents
+  5. **Nether** (`NETHER`) — Dark crimson/black background with fiery orange/gold accents
+  6. **Ender** (`ENDER`) — Deep void purple background with violet/lavender accents
+  7. **Emerald** (`EMERALD`) — Dark forest green background with bright emerald accents
+  8. **Gold** (`GOLD`) — Dark bronze/brown gradient with bright gold/yellow accents
+  9. **Christmas** (`CHRISTMAS`) — Dark pine green background with animated festive top string lights, falling snow particles, and red/white accents
+  10. **Winter** (`WINTER`) — Frosty dark blue gradient with hanging icicles along the top border, sparkling stars, falling snow, and icy blue/white accents
 
 ## Configuration
 
-All settings and item lists are automatically saved to:
+All settings, item lists, and the active GUI theme are automatically saved to:
 
 ```text
 <minecraft-instance>/config/preuseutilities.json
@@ -39,6 +52,7 @@ Example format:
 {
   "enlargeEnabled": true,
   "dropProtectionEnabled": true,
+  "guiTheme": "CLASSIC_GRAY",
   "itemScales": {
     "minecraft:diamond": 2.0
   },
@@ -47,6 +61,8 @@ Example format:
   ]
 }
 ```
+
+Allowed `guiTheme` values: `CLASSIC_GRAY`, `NEON`, `WOOD`, `OCEAN`, `NETHER`, `ENDER`, `EMERALD`, `GOLD`, `CHRISTMAS`, `WINTER`.
 
 ## Requirements
 
@@ -58,7 +74,7 @@ Example format:
 ## Installation
 
 1. Install Fabric Loader for Minecraft `1.21.11`.
-2. Place `preuseutilities-1.0.0.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
+2. Place `preuseutilities-1.1.0.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
 3. Launch Minecraft.
 
 ## Building from Source
@@ -77,7 +93,7 @@ Run the Gradle wrapper from the project root:
 
 The compiled mod jar will be output to:
 ```text
-build/libs/preuseutilities-1.0.0.jar
+build/libs/preuseutilities-1.1.0.jar
 ```
 
 ## Modrinth & Compatibility Notes

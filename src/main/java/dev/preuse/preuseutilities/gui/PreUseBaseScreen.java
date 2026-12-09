@@ -34,9 +34,13 @@ public abstract class PreUseBaseScreen extends Screen {
 		return current;
 	}
 
+	protected boolean isTextInputActive() {
+		return PreUseUtilitiesClient.hasFocusedTextInput(this);
+	}
+
 	@Override
 	public boolean keyPressed(KeyInput input) {
-		if (PreUseUtilitiesClient.openMenuKey.matchesKey(input) && !PreUseUtilitiesClient.hasFocusedTextInput(this)) {
+		if (PreUseUtilitiesClient.openMenuKey.matchesKey(input) && !isTextInputActive()) {
 			if (this.client != null) {
 				this.client.setScreen(rootParent());
 			}
