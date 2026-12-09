@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import dev.preuse.preuseutilities.PreUseUtilitiesClient;
-import dev.preuse.preuseutilities.gui.theme.GuiTheme;
+import dev.preuse.preuseutilities.sky.CustomSky;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -39,7 +39,9 @@ public final class PreUseConfig {
 
 	private boolean enlargeEnabled = true;
 	private boolean dropProtectionEnabled = true;
-	private String guiTheme = GuiTheme.CLASSIC_GRAY.name();
+	private String customSky = CustomSky.VANILLA.name();
+	private boolean timeOverrideEnabled = false;
+	private long timeOverrideTicks = 18000L;
 	private Map<String, Float> itemScales = new LinkedHashMap<>();
 	private Set<String> blockedItems = new LinkedHashSet<>();
 
@@ -65,7 +67,9 @@ public final class PreUseConfig {
 			if (data != null) {
 				this.enlargeEnabled = data.enlargeEnabled;
 				this.dropProtectionEnabled = data.dropProtectionEnabled;
-				this.guiTheme = GuiTheme.byName(data.guiTheme).name();
+				this.customSky = CustomSky.byName(data.customSky).name();
+				this.timeOverrideEnabled = data.timeOverrideEnabled;
+				this.timeOverrideTicks = clampTimeTicks(data.timeOverrideTicks);
 				this.itemScales = data.itemScales != null ? new LinkedHashMap<>(data.itemScales) : new LinkedHashMap<>();
 				this.blockedItems = data.blockedItems != null ? new LinkedHashSet<>(data.blockedItems) : new LinkedHashSet<>();
 			}
@@ -73,7 +77,9 @@ public final class PreUseConfig {
 			PreUseUtilitiesClient.LOGGER.warn("Failed to load config from {}, using defaults", CONFIG_PATH, e);
 			this.enlargeEnabled = true;
 			this.dropProtectionEnabled = true;
-			this.guiTheme = GuiTheme.CLASSIC_GRAY.name();
+			this.customSky = CustomSky.VANILLA.name();
+			this.timeOverrideEnabled = false;
+			this.timeOverrideTicks = 18000L;
 			this.itemScales = new LinkedHashMap<>();
 			this.blockedItems = new LinkedHashSet<>();
 		}
@@ -85,7 +91,9 @@ public final class PreUseConfig {
 		ConfigData data = new ConfigData();
 		data.enlargeEnabled = this.enlargeEnabled;
 		data.dropProtectionEnabled = this.dropProtectionEnabled;
-		data.guiTheme = GuiTheme.byName(this.guiTheme).name();
+		data.customSky = CustomSky.byName(this.customSky).name();
+		data.timeOverrideEnabled = this.timeOverrideEnabled;
+		data.timeOverrideTicks = clampTimeTicks(this.timeOverrideTicks);
 		data.itemScales = new LinkedHashMap<>(this.itemScales);
 		data.blockedItems = new LinkedHashSet<>(this.blockedItems);
 
@@ -218,18 +226,40 @@ public final class PreUseConfig {
 		this.dropProtectionEnabled = dropProtectionEnabled;
 	}
 
-	public synchronized GuiTheme getTheme() {
-		return GuiTheme.byName(this.guiTheme);
+	public static long clampTimeTicks(long ticks) {
+		return Math.max(0L, Math.min(24000L, ticks));
 	}
 
-	public synchronized void setTheme(GuiTheme theme) {
-		this.guiTheme = (theme != null ? theme : GuiTheme.CLASSIC_GRAY).name();
+	public synchronized CustomSky getCustomSky() {
+		return CustomSky.byName(this.customSky);
+	}
+
+	public synchronized void setCustomSky(CustomSky sky) {
+		this.customSky = (sky != null ? sky : CustomSky.VANILLA).name();
+	}
+
+	public synchronized boolean isTimeOverrideEnabled() {
+		return timeOverrideEnabled;
+	}
+
+	public synchronized void setTimeOverrideEnabled(boolean timeOverrideEnabled) {
+		this.timeOverrideEnabled = timeOverrideEnabled;
+	}
+
+	public synchronized long getTimeOverrideTicks() {
+		return timeOverrideTicks;
+	}
+
+	public synchronized void setTimeOverrideTicks(long timeOverrideTicks) {
+		this.timeOverrideTicks = clampTimeTicks(timeOverrideTicks);
 	}
 
 	private static final class ConfigData {
 		boolean enlargeEnabled = true;
 		boolean dropProtectionEnabled = true;
-		String guiTheme = GuiTheme.CLASSIC_GRAY.name();
+		String customSky = CustomSky.VANILLA.name();
+		boolean timeOverrideEnabled = false;
+		long timeOverrideTicks = 18000L;
 		Map<String, Float> itemScales = new LinkedHashMap<>();
 		Set<String> blockedItems = new LinkedHashSet<>();
 	}

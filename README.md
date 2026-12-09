@@ -1,46 +1,40 @@
 # PreUse Utilities
 
-Client-side Fabric mod for **Minecraft 1.21.11** featuring customizable ground item scaling, silent drop protection, and a themed custom ClickGUI.
+Client-side Fabric mod for **Minecraft 1.21.11** featuring customizable ground item scaling, silent drop protection, and built-in custom skyboxes with time override.
 
 ## Features
 
-### Modern ClickGUI Menu (Right Shift)
-- Press **Right Shift** (`RSHIFT`) in-game or while inside your inventory and container screens to open the custom **PreUse Utilities** ClickGUI.
-- Features dark translucent panels, gradient backgrounds, animated hover highlights, smooth scrolling, and collapsible sections (**Item Utilities**, **Drop Tweaks**, **GUI - Design**).
+### Clean Tabbed Menu (Right Shift)
+- Press **Right Shift** (`RSHIFT`) in-game or while inside your inventory and container screens to open the **PreUse Utilities** menu.
+- Static, native Vanilla-style dark translucent panel with 3 tabs: **Item Utilities**, **Drop Tweaks**, and **Custom Skies**.
 - Rebindable in **Options → Controls → Key Binds** under the **PreUse Utilities** category.
 
 ### Item Utilities (Enlarge Ground Items)
-- Collapsible section with a master **ON / OFF** toggle switch in the header.
-- Built-in search bar (search by display name or item ID) and an **All / Selected** filter pill.
-- Per-item toggle switch and smooth horizontal scale slider from **1.00x to 5.00x** in **0.25x** steps (defaults to **2.00x**).
+- Master **Enlarge: ON / OFF** toggle, search bar (display name or item ID), and **Show: All / Selected** filter.
+- Per-item **ON / OFF** toggle and scale slider from **1.00x to 5.00x** in **0.25x** steps (defaults to **2.00x**).
 - Purely visual scaling applied during rendering — normal Vanilla ground rotation and bobbing animations remain completely intact.
 
 ### Drop Tweaks (Drop Protection)
-- Collapsible section with a master **ON / OFF** toggle switch in the header.
-- Searchable item list with **All / Selected** filter and **BLOCKED / ALLOWED** pills per item.
-- Matches by item type only, ignoring enchantments, custom names, and NBT/components.
-- Silently blocks dropping protected items via:
-  - Pressing `Q` (single item drop)
-  - Pressing `Ctrl + Q` (full stack drop)
-  - Clicking or dragging items outside the inventory/container screen (including Survival and Creative screens)
+- Master **Protection: ON / OFF** toggle, search bar, and **Show: All / Selected** filter.
+- Per-item **Blocked / Allowed** toggle matching by item type only (ignoring enchantments, custom names, and NBT/components).
+- Silently blocks dropping protected items via `Q`, `Ctrl + Q`, and clicking/dragging items outside inventory or container screens (Survival and Creative).
 
-### GUI - Design (10 Built-In Themes)
-- Collapsible **GUI - Design** section displaying the currently active theme name in the header and a **5 × 2** grid of live visual preview cards.
-- Selecting any card immediately updates panel gradients, borders, accents, and seasonal effects across the entire menu:
-  1. **Classic Gray** (`CLASSIC_GRAY`) — Dark gray background with light gray borders and accents
-  2. **Neon** (`NEON`) — Deep dark purple/black background with cyan border and cyan/magenta accents
-  3. **Wood** (`WOOD`) — Warm brown tones with light tan accents
-  4. **Ocean** (`OCEAN`) — Deep sea blue gradient with light blue/royal blue accents
-  5. **Nether** (`NETHER`) — Dark crimson/black background with fiery orange/gold accents
-  6. **Ender** (`ENDER`) — Deep void purple background with violet/lavender accents
-  7. **Emerald** (`EMERALD`) — Dark forest green background with bright emerald accents
-  8. **Gold** (`GOLD`) — Dark bronze/brown gradient with bright gold/yellow accents
-  9. **Christmas** (`CHRISTMAS`) — Dark pine green background with animated festive top string lights, falling snow particles, and red/white accents
-  10. **Winter** (`WINTER`) — Frosty dark blue gradient with hanging icicles along the top border, sparkling stars, falling snow, and icy blue/white accents
+### Custom Skies
+- Built-in cubemap skybox renderer with bundled textures inside `assets/preuseutilities/textures/sky/` (no external resource packs required).
+- Includes **Vanilla / Off** plus 8 selectable skies:
+  1. **Galaxy** (`GALAXY`)
+  2. **Milky Way** (`MILKY_WAY`)
+  3. **Beautiful Sunset** (`BEAUTIFUL_SUNSET`)
+  4. **Aurora** (`AURORA`)
+  5. **Anime Clouds** (`ANIME_CLOUDS`)
+  6. **Crimson Night** (`CRIMSON_NIGHT`)
+  7. **Cyberpunk** (`CYBERPUNK`)
+  8. **Neon Night** (`NEON_NIGHT`)
+- **Time Override**: Client-side toggle + `0–24000` tick slider (plus quick **Sunrise / Noon / Sunset / Night** presets) to lock the visual world time regardless of server time.
 
 ## Configuration
 
-All settings, item lists, and the active GUI theme are automatically saved to:
+All settings and item lists are automatically saved to:
 
 ```text
 <minecraft-instance>/config/preuseutilities.json
@@ -52,7 +46,9 @@ Example format:
 {
   "enlargeEnabled": true,
   "dropProtectionEnabled": true,
-  "guiTheme": "CLASSIC_GRAY",
+  "customSky": "VANILLA",
+  "timeOverrideEnabled": false,
+  "timeOverrideTicks": 18000,
   "itemScales": {
     "minecraft:diamond": 2.0
   },
@@ -62,7 +58,7 @@ Example format:
 }
 ```
 
-Allowed `guiTheme` values: `CLASSIC_GRAY`, `NEON`, `WOOD`, `OCEAN`, `NETHER`, `ENDER`, `EMERALD`, `GOLD`, `CHRISTMAS`, `WINTER`.
+Allowed `customSky` values: `VANILLA`, `GALAXY`, `MILKY_WAY`, `BEAUTIFUL_SUNSET`, `AURORA`, `ANIME_CLOUDS`, `CRIMSON_NIGHT`, `CYBERPUNK`, `NEON_NIGHT`.
 
 ## Requirements
 
@@ -74,7 +70,7 @@ Allowed `guiTheme` values: `CLASSIC_GRAY`, `NEON`, `WOOD`, `OCEAN`, `NETHER`, `E
 ## Installation
 
 1. Install Fabric Loader for Minecraft `1.21.11`.
-2. Place `preuseutilities-1.1.0.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
+2. Place `preuseutilities-1.2.0.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
 3. Launch Minecraft.
 
 ## Building from Source
@@ -93,8 +89,12 @@ Run the Gradle wrapper from the project root:
 
 The compiled mod jar will be output to:
 ```text
-build/libs/preuseutilities-1.1.0.jar
+build/libs/preuseutilities-1.2.0.jar
 ```
+
+## Credits
+
+- **Contributors:** [PreUse (@833K-cpu)](https://github.com/833K-cpu)
 
 ## Modrinth & Compatibility Notes
 

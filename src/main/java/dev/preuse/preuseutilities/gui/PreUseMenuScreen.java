@@ -1,57 +1,82 @@
 package dev.preuse.preuseutilities.gui;
 
-import dev.preuse.preuseutilities.PreUseUtilitiesClient;
 import dev.preuse.preuseutilities.config.PreUseConfig;
-import dev.preuse.preuseutilities.gui.click.DropProtectionSection;
-import dev.preuse.preuseutilities.gui.click.ItemScaleSection;
-import dev.preuse.preuseutilities.gui.click.Section;
-import dev.preuse.preuseutilities.gui.click.ThemeSection;
-import dev.preuse.preuseutilities.gui.render.UiRender;
-import dev.preuse.preuseutilities.gui.theme.GuiTheme;
-import dev.preuse.preuseutilities.gui.theme.ThemeEffects;
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.Click;
+import dev.preuse.preuseutilities.sky.CustomSky;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
-import net.minecraft.util.Util;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 public class PreUseMenuScreen extends PreUseBaseScreen {
-	private static final int SECTION_GAP = 3;
-	private static final int TITLE_BAR_H = 26;
-	private static final int FOOTER_H = 12;
+	private enum Tab {
+		ITEM_UTILITIES("gui.preuseutilities.tab.item_utilities"),
+		DROP_TWEAKS("gui.preuseutilities.tab.drop_tweaks"),
+		CUSTOM_SKIES("gui.preuseutilities.tab.custom_skies");
 
-	private static boolean itemUtilitiesExpanded = true;
-	private static boolean dropTweaksExpanded = false;
-	private static boolean guiDesignExpanded = false;
+		final String key;
 
-	private final ItemScaleSection itemScaleSection;
-	private final DropProtectionSection dropProtectionSection;
-	private final ThemeSection themeSection;
-	private final List<Section> sections;
-	private final String versionLabel;
+		Tab(String key) {
+			this.key = key;
+		}
+	}
 
-	private float scrollOffset = 0.0f;
-	private float targetScroll = 0.0f;
-	private float closeHoverAnim = 0.0f;
-	private long lastFrameMs = 0L;
+	private record RowEntry(Item item, int x, int y, int width) {
+	}
+
+	private static final int ROW_HEIGHT = 22;
+	private static final int SCALE_STEPS = Math.round((PreUseConfig.MAX_SCALE - PreUseConfig.MIN_SCALE) / PreUseConfig.SCALE_STEP);
+	private static final int TIME_STEPS = 96; // 24000 / 250
+
+	private static Tab activeTab = Tab.ITEM_UTILITIES;
+
+	private final List<Item> allItems;
+	private final List<ClickableWidget> rowWidgets = new ArrayList<>();
+	private final List<RowEntry> visibleRows = new ArrayList<>();
+
+	private String query = "";
+	private boolean showSelectedOnly = false;
+	private int page = 0;
+	private int totalPages = 1;
+
+	private int panelX;
+	private int panelY;
+	private int panelW;
+	private int panelH;
+	private int contentX;
+	private int contentY;
+	private int contentW;
+	private int contentBottom;
+
+	private ButtonWidget activeTabButton;
+	private ButtonWidget prevButton;
+	private ButtonWidget nextButton;
+	private ButtonWidget selectedSkyButton;
+	private ValueSlider timeSlider;
+	private final List<ButtonWidget> presetButtons = new ArrayList<>();
 
 	public PreUseMenuScreen(Screen parent) {
 		super(Text.translatable("gui.preuseutilities.title"), parent);
-		this.itemScaleSection = new ItemScaleSection(itemUtilitiesExpanded);
-		this.dropProtectionSection = new DropProtectionSection(dropTweaksExpanded);
-		this.themeSection = new ThemeSection(guiDesignExpanded);
-		this.sections = List.of(this.itemScaleSection, this.dropProtectionSection, this.themeSection);
-		this.versionLabel = FabricLoader.getInstance()
-			.getModContainer(PreUseUtilitiesClient.MOD_ID)
-			.map(c -> "v" + c.getMetadata().getVersion().getFriendlyString())
-			.orElse("");
+		List<Item> items = new ArrayList<>();
+		for (Item item : Registries.ITEM) {
+			if (item != Items.AIR) {
+				items.add(item);
+			}
+		}
+		items.sort(Comparator.comparing(item -> item.getName().getString(), String.CASE_INSENSITIVE_ORDER));
+		this.allItems = List.copyOf(items);
 	}
 
 	@Override
@@ -60,49 +85,351 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 	}
 
 	@Override
-	protected boolean isTextInputActive() {
-		for (Section section : this.sections) {
-			if (section.hasFocusedInput()) {
-				return true;
+	protected void init() {
+		this.rowWidgets.clear();
+		this.visibleRows.clear();
+		this.presetButtons.clear();
+		this.activeTabButton = null;
+		this.prevButton = null;
+		this.nextButton = null;
+		this.selectedSkyButton = null;
+		this.timeSlider = null;
+
+		this.panelW = Math.min(360, this.width - 20);
+		this.panelH = Math.min(226, this.height - 16);
+		this.panelX = (this.width - this.panelW) / 2;
+		this.panelY = (this.height - this.panelH) / 2;
+
+		this.contentX = this.panelX + 8;
+		this.contentY = this.panelY + 50;
+		this.contentW = this.panelW - 16;
+		this.contentBottom = this.panelY + this.panelH - 8;
+
+		this.addDrawableChild(ButtonWidget.builder(
+			Text.translatable("gui.preuseutilities.done"),
+			button -> this.close()
+		).dimensions(this.panelX + this.panelW - 50, this.panelY + 4, 44, 16).build());
+
+		// 3 static tab buttons
+		Tab[] tabs = Tab.values();
+		int tabGap = 4;
+		int tabW = (this.contentW - (tabs.length - 1) * tabGap) / tabs.length;
+		int tabY = this.panelY + 24;
+		for (int i = 0; i < tabs.length; i++) {
+			Tab tab = tabs[i];
+			int tx = this.contentX + i * (tabW + tabGap);
+			ButtonWidget tabBtn = ButtonWidget.builder(
+				Text.translatable(tab.key),
+				button -> {
+					activeTab = tab;
+					this.page = 0;
+					this.clearAndInit();
+				}
+			).dimensions(tx, tabY, tabW, 18).build();
+			if (tab == activeTab) {
+				tabBtn.active = false;
+				this.activeTabButton = tabBtn;
+			}
+			this.addDrawableChild(tabBtn);
+		}
+
+		if (activeTab == Tab.CUSTOM_SKIES) {
+			initCustomSkiesTab();
+		} else {
+			initItemListTab();
+		}
+	}
+
+	private void initItemListTab() {
+		PreUseConfig config = PreUseConfig.get();
+		boolean isScaleTab = activeTab == Tab.ITEM_UTILITIES;
+
+		String masterKey = isScaleTab ? "gui.preuseutilities.master.enlarge" : "gui.preuseutilities.master.drop";
+		boolean masterState = isScaleTab ? config.isEnlargeEnabled() : config.isDropProtectionEnabled();
+		this.addDrawableChild(ButtonWidget.builder(
+			toggleText(masterKey, masterState),
+			button -> {
+				boolean next = isScaleTab ? !config.isEnlargeEnabled() : !config.isDropProtectionEnabled();
+				if (isScaleTab) {
+					config.setEnlargeEnabled(next);
+				} else {
+					config.setDropProtectionEnabled(next);
+				}
+				config.save();
+				button.setMessage(toggleText(masterKey, next));
+			}
+		).dimensions(this.contentX, this.contentY, 134, 18).build());
+
+		int searchX = this.contentX + 138;
+		int filterW = 64;
+		int searchW = Math.max(50, this.contentW - 138 - filterW - 4);
+		TextFieldWidget searchField = new TextFieldWidget(
+			this.textRenderer,
+			searchX,
+			this.contentY,
+			searchW,
+			18,
+			Text.translatable("gui.preuseutilities.search_placeholder")
+		);
+		searchField.setPlaceholder(Text.translatable("gui.preuseutilities.search_placeholder"));
+		searchField.setMaxLength(80);
+		searchField.setText(this.query);
+		searchField.setChangedListener(newQuery -> {
+			this.query = newQuery;
+			this.page = 0;
+			rebuildItemRows();
+		});
+		this.addDrawableChild(searchField);
+
+		this.addDrawableChild(ButtonWidget.builder(
+			filterText(),
+			button -> {
+				this.showSelectedOnly = !this.showSelectedOnly;
+				this.page = 0;
+				button.setMessage(filterText());
+				rebuildItemRows();
+			}
+		).dimensions(this.contentX + this.contentW - filterW, this.contentY, filterW, 18).build());
+
+		int bottomY = this.contentBottom - 18;
+		this.prevButton = this.addDrawableChild(ButtonWidget.builder(
+			Text.literal("<"),
+			button -> {
+				if (this.page > 0) {
+					this.page--;
+					rebuildItemRows();
+				}
+			}
+		).dimensions(this.contentX, bottomY, 22, 18).build());
+
+		this.nextButton = this.addDrawableChild(ButtonWidget.builder(
+			Text.literal(">"),
+			button -> {
+				if (this.page < this.totalPages - 1) {
+					this.page++;
+					rebuildItemRows();
+				}
+			}
+		).dimensions(this.contentX + this.contentW - 22, bottomY, 22, 18).build());
+
+		rebuildItemRows();
+	}
+
+	private void rebuildItemRows() {
+		for (ClickableWidget w : this.rowWidgets) {
+			this.remove(w);
+		}
+		this.rowWidgets.clear();
+		this.visibleRows.clear();
+
+		PreUseConfig config = PreUseConfig.get();
+		boolean isScaleTab = activeTab == Tab.ITEM_UTILITIES;
+		String q = this.query.trim().toLowerCase(Locale.ROOT);
+
+		List<Item> filtered = new ArrayList<>();
+		for (Item item : this.allItems) {
+			boolean configured = isScaleTab ? config.isScaled(item) : config.isBlocked(item);
+			if (this.showSelectedOnly && !configured) {
+				continue;
+			}
+			if (!q.isEmpty()) {
+				String display = item.getName().getString().toLowerCase(Locale.ROOT);
+				String id = Registries.ITEM.getId(item).toString().toLowerCase(Locale.ROOT);
+				if (!display.contains(q) && !id.contains(q)) {
+					continue;
+				}
+			}
+			filtered.add(item);
+		}
+
+		int rowsStartY = this.contentY + 23;
+		int rowsEndY = this.contentBottom - 22;
+		int rowsPerPage = Math.max(1, (rowsEndY - rowsStartY) / ROW_HEIGHT);
+		this.totalPages = Math.max(1, (filtered.size() + rowsPerPage - 1) / rowsPerPage);
+		this.page = MathHelper.clamp(this.page, 0, this.totalPages - 1);
+
+		if (this.prevButton != null) {
+			this.prevButton.active = this.page > 0;
+		}
+		if (this.nextButton != null) {
+			this.nextButton.active = this.page < this.totalPages - 1;
+		}
+
+		int startIdx = this.page * rowsPerPage;
+		int endIdx = Math.min(filtered.size(), startIdx + rowsPerPage);
+		for (int i = startIdx; i < endIdx; i++) {
+			Item item = filtered.get(i);
+			int rowY = rowsStartY + (i - startIdx) * ROW_HEIGHT;
+			this.visibleRows.add(new RowEntry(item, this.contentX, rowY, this.contentW));
+			if (isScaleTab) {
+				addScaleRowWidgets(item, this.contentX, rowY, this.contentW);
+			} else {
+				addDropRowWidgets(item, this.contentX, rowY, this.contentW);
 			}
 		}
-		return false;
 	}
 
-	@Override
-	public void removed() {
-		saveSessionStates();
-		super.removed();
+	private void addScaleRowWidgets(Item item, int rowX, int rowY, int rowW) {
+		PreUseConfig config = PreUseConfig.get();
+		boolean enabled = config.isScaled(item);
+		float scale = config.getConfiguredScale(item);
+
+		int toggleW = 36;
+		int sliderW = 98;
+		int sliderX = rowX + rowW - toggleW - sliderW - 6;
+
+		ValueSlider slider = new ValueSlider(
+			sliderX,
+			rowY + 2,
+			sliderW,
+			18,
+			scaleToNorm(scale),
+			norm -> Text.translatable("gui.preuseutilities.scale", String.format(Locale.ROOT, "%.2f", normToScale(norm))),
+			norm -> {
+				if (config.isScaled(item)) {
+					config.setScale(item, normToScale(norm));
+					config.save();
+				}
+			}
+		);
+		slider.active = enabled;
+		addRowWidget(slider);
+
+		addRowWidget(ButtonWidget.builder(
+			onOffText(enabled),
+			button -> {
+				if (config.isScaled(item)) {
+					config.removeScale(item);
+				} else {
+					config.setScale(item, normToScale(slider.getNormalizedValue()));
+				}
+				config.save();
+				rebuildItemRows();
+			}
+		).dimensions(rowX + rowW - toggleW - 2, rowY + 2, toggleW, 18).build());
 	}
 
-	private void saveSessionStates() {
-		itemUtilitiesExpanded = this.itemScaleSection.isExpanded();
-		dropTweaksExpanded = this.dropProtectionSection.isExpanded();
-		guiDesignExpanded = this.themeSection.isExpanded();
+	private void addDropRowWidgets(Item item, int rowX, int rowY, int rowW) {
+		PreUseConfig config = PreUseConfig.get();
+		boolean blocked = config.isBlocked(item);
+		int btnW = 74;
+
+		addRowWidget(ButtonWidget.builder(
+			blockedText(blocked),
+			button -> {
+				boolean next = !config.isBlocked(item);
+				config.setBlocked(item, next);
+				config.save();
+				button.setMessage(blockedText(next));
+				if (this.showSelectedOnly && !next) {
+					rebuildItemRows();
+				}
+			}
+		).dimensions(rowX + rowW - btnW - 2, rowY + 2, btnW, 18).build());
 	}
 
-	public void debugPrepareThemes() {
-		this.itemScaleSection.setExpanded(false, true);
-		this.dropProtectionSection.setExpanded(false, true);
-		this.themeSection.setExpanded(true, true);
-		saveSessionStates();
-		this.scrollOffset = 0.0f;
-		this.targetScroll = 0.0f;
+	private void initCustomSkiesTab() {
+		PreUseConfig config = PreUseConfig.get();
+		CustomSky[] skies = CustomSky.values();
+		CustomSky activeSky = config.getCustomSky();
+
+		int cols = 3;
+		int gap = 4;
+		int btnW = (this.contentW - (cols - 1) * gap) / cols;
+		int btnH = 18;
+		int gridY = this.contentY + 14;
+
+		for (int i = 0; i < skies.length; i++) {
+			CustomSky sky = skies[i];
+			int col = i % cols;
+			int row = i / cols;
+			int bx = this.contentX + col * (btnW + gap);
+			int by = gridY + row * (btnH + 3);
+			boolean selected = sky == activeSky;
+
+			ButtonWidget btn = ButtonWidget.builder(
+				skyButtonText(sky, selected),
+				b -> {
+					config.setCustomSky(sky);
+					config.save();
+					this.clearAndInit();
+				}
+			).dimensions(bx, by, btnW, btnH).build();
+			if (selected) {
+				this.selectedSkyButton = btn;
+			}
+			this.addDrawableChild(btn);
+		}
+
+		// Time Override section
+		int timeY = this.contentY + 88;
+		boolean overrideOn = config.isTimeOverrideEnabled();
+		long overrideTicks = config.getTimeOverrideTicks();
+
+		this.addDrawableChild(ButtonWidget.builder(
+			toggleText("gui.preuseutilities.time_override", overrideOn),
+			button -> {
+				boolean next = !config.isTimeOverrideEnabled();
+				config.setTimeOverrideEnabled(next);
+				config.save();
+				button.setMessage(toggleText("gui.preuseutilities.time_override", next));
+				if (this.timeSlider != null) {
+					this.timeSlider.active = next;
+				}
+				for (ButtonWidget preset : this.presetButtons) {
+					preset.active = next;
+				}
+			}
+		).dimensions(this.contentX, timeY, 134, 18).build());
+
+		this.timeSlider = this.addDrawableChild(new ValueSlider(
+			this.contentX + 138,
+			timeY,
+			this.contentW - 138,
+			18,
+			ticksToNorm(overrideTicks),
+			norm -> formatTimeLabel(normToTicks(norm)),
+			norm -> {
+				config.setTimeOverrideTicks(normToTicks(norm));
+				config.save();
+			}
+		));
+		this.timeSlider.active = overrideOn;
+
+		int presetY = timeY + 22;
+		int presetW = (this.contentW - 3 * gap) / 4;
+		addTimePreset(this.contentX, presetY, presetW, "gui.preuseutilities.preset.sunrise", 0L, overrideOn);
+		addTimePreset(this.contentX + presetW + gap, presetY, presetW, "gui.preuseutilities.preset.noon", 6000L, overrideOn);
+		addTimePreset(this.contentX + 2 * (presetW + gap), presetY, presetW, "gui.preuseutilities.preset.sunset", 12500L, overrideOn);
+		addTimePreset(this.contentX + 3 * (presetW + gap), presetY, presetW, "gui.preuseutilities.preset.night", 18000L, overrideOn);
 	}
 
-	public void debugPrepareItems() {
-		this.itemScaleSection.setExpanded(true, true);
-		this.dropProtectionSection.setExpanded(false, true);
-		this.themeSection.setExpanded(false, true);
-		saveSessionStates();
-		this.scrollOffset = 0.0f;
-		this.targetScroll = 0.0f;
+	private void addTimePreset(int x, int y, int w, String key, long ticks, boolean enabled) {
+		ButtonWidget btn = ButtonWidget.builder(
+			Text.translatable(key),
+			button -> {
+				PreUseConfig config = PreUseConfig.get();
+				config.setTimeOverrideTicks(ticks);
+				config.save();
+				if (this.timeSlider != null) {
+					this.timeSlider.setNormalizedValue(ticksToNorm(ticks));
+				}
+			}
+		).dimensions(x, y, w, 18).build();
+		btn.active = enabled;
+		this.presetButtons.add(this.addDrawableChild(btn));
+	}
+
+	private <T extends ClickableWidget> T addRowWidget(T widget) {
+		this.addDrawableChild(widget);
+		this.rowWidgets.add(widget);
+		return widget;
 	}
 
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
 		if (this.client != null && this.client.world != null) {
-			context.fillGradient(0, 0, this.width, this.height, 0x90000000, 0xB0000000);
+			context.fill(0, 0, this.width, this.height, 0x90000000);
 		} else {
 			super.renderBackground(context, mouseX, mouseY, deltaTicks);
 		}
@@ -110,247 +437,131 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
-		long now = Util.getMeasuringTimeMs();
-		float dt = this.lastFrameMs == 0L ? 0.016f : Math.min(0.05f, (now - this.lastFrameMs) / 1000.0f);
-		this.lastFrameMs = now;
-		float t = now / 1000.0f;
+		// Static dark translucent panel with crisp 1px border
+		context.fill(this.panelX, this.panelY, this.panelX + this.panelW, this.panelY + this.panelH, 0xCC121216);
+		context.drawStrokedRectangle(this.panelX, this.panelY, this.panelW, this.panelH, 0xFF5A5A60);
+		context.drawHorizontalLine(this.panelX + 6, this.panelX + this.panelW - 7, this.panelY + 45, 0xFF45454B);
 
-		GuiTheme theme = PreUseConfig.get().getTheme();
-
-		ThemeEffects.renderBackdrop(context, this.width, this.height, theme, t);
-
-		Layout layout = computeLayout();
-
-		// Panel drop shadow, gradient fill, and border
-		UiRender.roundRect(context, layout.panelX + 2, layout.panelY + 2, layout.panelW, layout.panelH, 0x60000000);
-		UiRender.roundGradient(context, layout.panelX, layout.panelY, layout.panelW, layout.panelH, theme.bgTop, theme.bgBottom);
-		UiRender.outline(context, layout.panelX, layout.panelY, layout.panelW, layout.panelH, theme.border);
-
-		// Title bar
-		context.drawText(this.textRenderer, this.title, layout.panelX + 12, layout.panelY + 9, theme.text, true);
-
-		int closeX = layout.panelX + layout.panelW - 20;
-		int closeY = layout.panelY + 6;
-		boolean closeHover = mouseX >= closeX && mouseX < closeX + 14 && mouseY >= closeY && mouseY < closeY + 14;
-		this.closeHoverAnim = UiRender.approach(this.closeHoverAnim, closeHover ? 1.0f : 0.0f, dt, 14.0f);
-		if (this.closeHoverAnim > 0.01f) {
-			UiRender.roundRect(context, closeX, closeY, 14, 14, UiRender.withAlpha(0xFFFF5555, Math.round(0x45 * this.closeHoverAnim)));
-		}
-		int closeColor = UiRender.lerpColor(theme.textDim, 0xFFFF5555, this.closeHoverAnim);
-		context.drawText(this.textRenderer, "\u00D7", closeX + 4, closeY + 3, closeColor, false);
-
-		if (!this.versionLabel.isEmpty()) {
-			int vw = this.textRenderer.getWidth(this.versionLabel);
-			ctxDrawDim(context, this.versionLabel, closeX - 8 - vw, layout.panelY + 9, theme.textDim);
-		}
-
-		// Accent underline bar
-		int lineY = layout.panelY + TITLE_BAR_H - 2;
-		int midX = layout.panelX + layout.panelW / 2;
-		context.fill(layout.panelX + 2, lineY, midX, lineY + 2, theme.accent);
-		context.fill(midX, lineY, layout.panelX + layout.panelW - 2, lineY + 2, theme.accent2);
-
-		// Seasonal top border decoration
-		ThemeEffects.renderPanelTopDecoration(context, layout.panelX, layout.panelY, layout.panelW, theme, t);
-
-		// Scrollable body
-		float maxScroll = Math.max(0.0f, layout.totalContentH - layout.bodyH);
-		this.targetScroll = MathHelper.clamp(this.targetScroll, 0.0f, maxScroll);
-		this.scrollOffset = UiRender.approach(this.scrollOffset, this.targetScroll, dt, 16.0f);
-
-		// Update section animations and recompute y positions with smoothed scroll
-		layout = computeLayout();
-
-		context.enableScissor(layout.panelX + 1, layout.bodyY, layout.panelX + layout.panelW - 1, layout.bodyBottom);
-		ThemeEffects.renderPanelBackground(context, layout.panelX + 1, layout.bodyY, layout.panelW - 2, layout.bodyH, theme, t);
-
-		boolean mouseInBody = mouseX >= layout.bodyX && mouseX < layout.bodyX + layout.bodyW
-			&& mouseY >= layout.bodyY && mouseY < layout.bodyBottom;
-
-		for (SectionRect sr : layout.sectionRects) {
-			boolean headerHovered = mouseInBody
-				&& mouseX >= sr.x && mouseX < sr.x + sr.w
-				&& mouseY >= sr.headerY && mouseY < sr.headerY + Section.HEADER_HEIGHT;
-			sr.section.updateAnimations(dt, headerHovered);
-			sr.section.renderHeader(context, this.textRenderer, sr.x, sr.headerY, sr.w, mouseX, mouseY, theme, dt);
-
-			if (sr.contentH > 0) {
-				int clipTop = Math.max(layout.bodyY, sr.contentY);
-				int clipBottom = Math.min(layout.bodyBottom, sr.contentY + sr.contentH);
-				if (clipBottom > clipTop) {
-					context.enableScissor(sr.x, clipTop, sr.x + sr.w, clipBottom);
-					sr.section.renderContent(context, this.textRenderer, sr.x, sr.contentY, sr.w, mouseX, mouseY, theme, t, dt);
-					context.disableScissor();
-				}
+		if (activeTab != Tab.CUSTOM_SKIES) {
+			for (RowEntry row : this.visibleRows) {
+				context.fill(row.x, row.y, row.x + row.width, row.y + ROW_HEIGHT - 1, 0x45000000);
 			}
-		}
-		context.disableScissor();
-
-		if (maxScroll > 0.5f) {
-			int trackH = layout.bodyH - 4;
-			int thumbH = Math.max(18, Math.round(trackH * (layout.bodyH / (float) layout.totalContentH)));
-			int thumbY = layout.bodyY + 2 + Math.round((trackH - thumbH) * (this.scrollOffset / maxScroll));
-			int barX = layout.panelX + layout.panelW - 5;
-			context.fill(barX, layout.bodyY + 2, barX + 2, layout.bodyBottom - 2, 0x25FFFFFF);
-			context.fill(barX, thumbY, barX + 2, thumbY + thumbH, theme.accent);
+		} else {
+			context.drawHorizontalLine(this.contentX, this.contentX + this.contentW - 1, this.contentY + 81, 0xFF45454B);
 		}
 
-		// Footer hint
-		Text hint = Text.translatable("gui.preuseutilities.footer_hint");
-		int hw = this.textRenderer.getWidth(hint);
-		context.drawText(this.textRenderer, hint, layout.panelX + (layout.panelW - hw) / 2, layout.panelY + layout.panelH - 10, theme.textDim, false);
-	}
+		super.render(context, mouseX, mouseY, deltaTicks);
 
-	private void ctxDrawDim(DrawContext context, String text, int x, int y, int color) {
-		context.drawText(this.textRenderer, text, x, y, color, false);
-	}
+		context.drawTextWithShadow(this.textRenderer, this.title, this.panelX + 10, this.panelY + 8, 0xFFFFFFFF);
 
-	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
-		double mx = click.x();
-		double my = click.y();
-		int button = click.button();
-
-		for (Section section : this.sections) {
-			section.unfocusInputs();
+		if (this.activeTabButton != null) {
+			int ax = this.activeTabButton.getX();
+			int ay = this.activeTabButton.getY() + this.activeTabButton.getHeight();
+			context.drawHorizontalLine(ax, ax + this.activeTabButton.getWidth() - 1, ay - 1, 0xFFFFFFFF);
 		}
 
-		Layout layout = computeLayout();
+		if (activeTab == Tab.CUSTOM_SKIES) {
+			CustomSky activeSky = PreUseConfig.get().getCustomSky();
+			Text header = Text.translatable("gui.preuseutilities.sky.selected", activeSky.getDisplayName());
+			context.drawTextWithShadow(this.textRenderer, header, this.contentX, this.contentY + 2, 0xFFCCCCCC);
 
-		int closeX = layout.panelX + layout.panelW - 20;
-		int closeY = layout.panelY + 6;
-		if (button == 0 && mx >= closeX && mx < closeX + 14 && my >= closeY && my < closeY + 14) {
-			this.close();
-			return true;
-		}
-
-		if (mx >= layout.bodyX && mx < layout.bodyX + layout.bodyW && my >= layout.bodyY && my < layout.bodyBottom) {
-			for (SectionRect sr : layout.sectionRects) {
-				if (mx >= sr.x && mx < sr.x + sr.w && my >= sr.headerY && my < sr.headerY + Section.HEADER_HEIGHT) {
-					boolean handled = sr.section.mouseClickedHeader(sr.x, sr.headerY, sr.w, mx, my, button);
-					if (handled) {
-						saveSessionStates();
-					}
-					return handled;
-				}
-				if (sr.contentH > 0 && mx >= sr.x && mx < sr.x + sr.w && my >= sr.contentY && my < sr.contentY + sr.contentH) {
-					if (sr.section.mouseClickedContent(sr.x, sr.contentY, sr.w, mx, my, button)) {
-						return true;
-					}
-				}
+			if (this.selectedSkyButton != null) {
+				context.drawStrokedRectangle(
+					this.selectedSkyButton.getX() - 1,
+					this.selectedSkyButton.getY() - 1,
+					this.selectedSkyButton.getWidth() + 2,
+					this.selectedSkyButton.getHeight() + 2,
+					0xFFFFFFFF
+				);
 			}
-		}
-
-		return super.mouseClicked(click, doubled);
-	}
-
-	@Override
-	public boolean mouseDragged(Click click, double offsetX, double offsetY) {
-		Layout layout = computeLayout();
-		for (SectionRect sr : layout.sectionRects) {
-			if (sr.section.mouseDragged(sr.x, sr.contentY, sr.w, click.x(), click.y(), click.button())) {
-				return true;
+		} else {
+			int maxNameW = activeTab == Tab.ITEM_UTILITIES ? this.contentW - 166 : this.contentW - 104;
+			for (RowEntry row : this.visibleRows) {
+				context.drawItem(new ItemStack(row.item), row.x + 2, row.y + 3);
+				String name = this.textRenderer.trimToWidth(row.item.getName().getString(), Math.max(24, maxNameW));
+				context.drawTextWithShadow(this.textRenderer, name, row.x + 22, row.y + 7, 0xFFFFFFFF);
 			}
+			context.drawCenteredTextWithShadow(
+				this.textRenderer,
+				Text.translatable("gui.preuseutilities.page", this.page + 1, this.totalPages),
+				this.panelX + this.panelW / 2,
+				this.contentBottom - 13,
+				0xFFCCCCCC
+			);
 		}
-		return super.mouseDragged(click, offsetX, offsetY);
-	}
-
-	@Override
-	public boolean mouseReleased(Click click) {
-		boolean handled = false;
-		for (Section section : this.sections) {
-			if (section.mouseReleased(click.x(), click.y(), click.button())) {
-				handled = true;
-			}
-		}
-		return handled || super.mouseReleased(click);
 	}
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		Layout layout = computeLayout();
-		if (mouseX >= layout.bodyX && mouseX < layout.bodyX + layout.bodyW && mouseY >= layout.bodyY && mouseY < layout.bodyBottom) {
-			for (SectionRect sr : layout.sectionRects) {
-				if (sr.contentH > 0 && sr.section.isExpanded()
-					&& mouseX >= sr.x && mouseX < sr.x + sr.w
-					&& mouseY >= sr.contentY && mouseY < sr.contentY + sr.contentH) {
-					if (sr.section.mouseScrolled(sr.x, sr.contentY, sr.w, mouseX, mouseY, verticalAmount)) {
-						return true;
-					}
-				}
+		if (activeTab != Tab.CUSTOM_SKIES) {
+			if (verticalAmount > 0 && this.page > 0) {
+				this.page--;
+				rebuildItemRows();
+				return true;
 			}
-			float maxScroll = Math.max(0.0f, layout.totalContentH - layout.bodyH);
-			if (maxScroll > 0.5f) {
-				this.targetScroll = MathHelper.clamp(this.targetScroll - (float) verticalAmount * 28.0f, 0.0f, maxScroll);
+			if (verticalAmount < 0 && this.page < this.totalPages - 1) {
+				this.page++;
+				rebuildItemRows();
 				return true;
 			}
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
 
-	@Override
-	public boolean charTyped(CharInput input) {
-		for (Section section : this.sections) {
-			if (section.charTyped(input)) {
-				return true;
-			}
+	private Text filterText() {
+		return Text.translatable(this.showSelectedOnly ? "gui.preuseutilities.filter.selected" : "gui.preuseutilities.filter.all");
+	}
+
+	private static Text toggleText(String key, boolean enabled) {
+		Text state = onOffText(enabled);
+		return Text.translatable(key, state);
+	}
+
+	private static Text onOffText(boolean enabled) {
+		return Text.translatable(enabled ? "gui.preuseutilities.on" : "gui.preuseutilities.off")
+			.formatted(enabled ? Formatting.GREEN : Formatting.RED);
+	}
+
+	private static Text blockedText(boolean blocked) {
+		return Text.translatable(blocked ? "gui.preuseutilities.blocked" : "gui.preuseutilities.allowed")
+			.formatted(blocked ? Formatting.RED : Formatting.GREEN);
+	}
+
+	private static Text skyButtonText(CustomSky sky, boolean selected) {
+		return selected
+			? Text.literal(sky.getDisplayName()).formatted(Formatting.GREEN)
+			: Text.literal(sky.getDisplayName());
+	}
+
+	private static double scaleToNorm(float scale) {
+		return MathHelper.clamp((PreUseConfig.clampScale(scale) - PreUseConfig.MIN_SCALE) / (PreUseConfig.MAX_SCALE - PreUseConfig.MIN_SCALE), 0.0, 1.0);
+	}
+
+	private static float normToScale(double norm) {
+		int step = (int) Math.round(MathHelper.clamp(norm, 0.0, 1.0) * SCALE_STEPS);
+		return PreUseConfig.MIN_SCALE + step * PreUseConfig.SCALE_STEP;
+	}
+
+	private static double ticksToNorm(long ticks) {
+		return MathHelper.clamp(ticks / 24000.0, 0.0, 1.0);
+	}
+
+	private static long normToTicks(double norm) {
+		int step = (int) Math.round(MathHelper.clamp(norm, 0.0, 1.0) * TIME_STEPS);
+		return step * 250L;
+	}
+
+	private static Text formatTimeLabel(long ticks) {
+		String phase;
+		if (ticks < 2000 || ticks >= 23000) {
+			phase = "Sunrise";
+		} else if (ticks < 11000) {
+			phase = "Day";
+		} else if (ticks < 14000) {
+			phase = "Sunset";
+		} else {
+			phase = "Night";
 		}
-		return super.charTyped(input);
-	}
-
-	@Override
-	public boolean keyPressed(KeyInput input) {
-		for (Section section : this.sections) {
-			if (section.keyPressed(input)) {
-				return true;
-			}
-		}
-		return super.keyPressed(input);
-	}
-
-	private Layout computeLayout() {
-		int panelW = Math.min(380, this.width - 20);
-		int panelX = (this.width - panelW) / 2;
-		int panelY = 10;
-		int panelBottom = this.height - 10;
-		int panelH = Math.max(120, panelBottom - panelY);
-
-		int bodyX = panelX + 8;
-		int bodyY = panelY + TITLE_BAR_H + 3;
-		int bodyW = panelW - 16;
-		int bodyBottom = panelY + panelH - FOOTER_H;
-		int bodyH = Math.max(20, bodyBottom - bodyY);
-
-		List<SectionRect> rects = new ArrayList<>(this.sections.size());
-		int curY = bodyY - Math.round(this.scrollOffset);
-		int totalH = 0;
-		for (int i = 0; i < this.sections.size(); i++) {
-			Section section = this.sections.get(i);
-			int animContentH = section.animatedContentHeight(bodyW);
-			rects.add(new SectionRect(section, bodyX, curY, bodyW, curY + Section.HEADER_HEIGHT, animContentH));
-			int sectionH = Section.HEADER_HEIGHT + animContentH;
-			curY += sectionH + SECTION_GAP;
-			totalH += sectionH + (i < this.sections.size() - 1 ? SECTION_GAP : 0);
-		}
-
-		return new Layout(panelX, panelY, panelW, panelH, bodyX, bodyY, bodyW, bodyBottom, bodyH, totalH, rects);
-	}
-
-	private record SectionRect(Section section, int x, int headerY, int w, int contentY, int contentH) {
-	}
-
-	private record Layout(
-		int panelX,
-		int panelY,
-		int panelW,
-		int panelH,
-		int bodyX,
-		int bodyY,
-		int bodyW,
-		int bodyBottom,
-		int bodyH,
-		int totalContentH,
-		List<SectionRect> sectionRects
-	) {
+		return Text.translatable("gui.preuseutilities.time_value", ticks, phase);
 	}
 }

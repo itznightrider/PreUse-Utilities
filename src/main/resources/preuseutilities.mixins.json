@@ -9,7 +9,9 @@
     "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
     "CreativeInventoryScreenMixin",
-    "CreativeInventoryScreenAccessor"
+    "CreativeInventoryScreenAccessor",
+    "SkyRenderingMixin",
+    "WorldTimeMixin"
   ],
   "injectors": {
     "defaultRequire": 1
