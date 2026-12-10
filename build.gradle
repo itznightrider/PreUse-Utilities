@@ -1,42 +1,101 @@
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'java'
 	id 'maven-publish'
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_remap_version}" apply false
+	id 'net.fabricmc.fabric-loom' version "${loom_plain_version}" apply false
 }
 
-version = project.mod_version
+def targetMc = providers.gradleProperty('target_mc').orElse('1.21.11').get()
+def versionPropsFile = file("gradle/versions/${targetMc}.properties")
+if (!versionPropsFile.exists()) {
+	throw new GradleException("Unknown target_mc '${targetMc}'. Expected file: ${versionPropsFile}")
+}
+
+def mcProps = new Properties()
+versionPropsFile.withInputStream { mcProps.load(it) }
+
+def mcVersion = mcProps.getProperty('minecraft_version')
+def loaderVersion = mcProps.getProperty('loader_version')
+def fabricApiVersion = mcProps.getProperty('fabric_api_version')
+def javaVer = Integer.parseInt(mcProps.getProperty('java_version'))
+def isRemap = Boolean.parseBoolean(mcProps.getProperty('is_remap'))
+def sourceBranch = mcProps.getProperty('source_branch')
+def mcDep = mcProps.getProperty('minecraft_dependency')
+def loaderDep = mcProps.getProperty('loader_dependency')
+
+apply plugin: isRemap ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+
+version = "${project.mod_version}+mc${mcVersion}"
 group = project.maven_group
 
 base {
 	archivesName = project.archives_base_name
 }
 
+if (sourceBranch != '1.21.11') {
+	sourceSets {
+		main {
+			java {
+				srcDirs = ["versions/${sourceBranch}/src/main/java"]
+			}
+			resources {
+				srcDirs = ['src/main/resources', "versions/${sourceBranch}/src/main/resources"]
+			}
+		}
+	}
+}
+
 repositories {
+	maven {
+		name = 'Minecraft'
+		url = 'https://libraries.minecraft.net/'
+	}
 }
 
 dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	minecraft "com.mojang:minecraft:${mcVersion}"
+	if (isRemap) {
+		mappings "net.fabricmc:yarn:${mcProps.getProperty('yarn_mappings')}:v2"
+		modImplementation "net.fabricmc:fabric-loader:${loaderVersion}"
+		modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+	} else {
+		implementation "net.fabricmc:fabric-loader:${loaderVersion}"
+		implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+	}
 }
 
 processResources {
+	duplicatesStrategy = DuplicatesStrategy.INCLUDE
+
 	inputs.property "version", project.version
+	inputs.property "minecraft_dependency", mcDep
+	inputs.property "loader_dependency", loaderDep
+	inputs.property "java_version", javaVer.toString()
 
 	filesMatching("fabric.mod.json") {
-		expand "version": inputs.properties.version
+		expand(
+			"version": inputs.properties.version,
+			"minecraft_dependency": inputs.properties.minecraft_dependency,
+			"loader_dependency": inputs.properties.loader_dependency,
+			"java_version": inputs.properties.java_version
+		)
 	}
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	it.options.release = javaVer
 	it.options.encoding = 'UTF-8'
 }
 
 java {
 	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	def jv = JavaVersion.toVersion(javaVer)
+	sourceCompatibility = jv
+	targetCompatibility = jv
+}
+
+tasks.withType(Jar).configureEach {
+	duplicatesStrategy = DuplicatesStrategy.INCLUDE
 }
 
 jar {

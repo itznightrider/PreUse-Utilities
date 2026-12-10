@@ -1,6 +1,14 @@
 # PreUse Utilities
 
-Client-side Fabric mod for **Minecraft 1.21.11** featuring customizable ground item scaling, silent drop protection, and built-in custom skyboxes with time override.
+Client-side Fabric mod for **Minecraft 1.21.11** and **26.1 – 26.4** featuring customizable ground item scaling, silent drop protection, and built-in custom skyboxes with time override.
+
+## Supported Minecraft Versions
+
+- `1.21.11`
+- `26.1`, `26.1.1`, `26.1.2`
+- `26.2`
+- `26.3`
+- `26.4`
 
 ## Features
 
@@ -62,39 +70,32 @@ Allowed `customSky` values: `VANILLA`, `GALAXY`, `MILKY_WAY`, `BEAUTIFUL_SUNSET`
 
 ## Requirements
 
-- **Minecraft:** `1.21.11`
-- **Mod Loader:** Fabric Loader `>= 0.18.0`
-- **Dependencies:** Fabric API
-- **Java:** Java `21` or newer
+- **Minecraft `1.21.11`:** Fabric Loader `>= 0.18.0`, Fabric API, Java `21` or newer
+- **Minecraft `26.1 – 26.4`:** Fabric Loader `>= 0.18.4`, Fabric API, Java `25` or newer
 
 ## Installation
 
-1. Install Fabric Loader for Minecraft `1.21.11`.
-2. Place `preuseutilities-1.2.0.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
+1. Install Fabric Loader for your Minecraft version (`1.21.11` or `26.1`–`26.4`).
+2. Place the matching `preuseutilities-1.3.0+mc<version>.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
 3. Launch Minecraft.
 
 ## Building from Source
 
-Run the Gradle wrapper from the project root:
+Build a single target using `-Ptarget_mc=<version>` (`1.21.11`, `26.1`, `26.1.1`, `26.1.2`, `26.2`, `26.3`, or `26.4`):
 
-**Windows (PowerShell / CMD):**
 ```powershell
-.\gradlew.bat build
+.\gradlew.bat build "-Ptarget_mc=26.4"
 ```
 
-**macOS / Linux:**
-```bash
-./gradlew build
+Or build all 7 Minecraft versions at once (outputs all jars into `build/releases/`):
+
+```powershell
+.\build-all.ps1
 ```
 
-The compiled mod jar will be output to:
-```text
-build/libs/preuseutilities-1.2.0.jar
-```
+## Contributors
 
-## Credits
-
-- **Contributors:** [PreUse (@833K-cpu)](https://github.com/833K-cpu)
+- **PreUse / 833K-cpu** — [https://github.com/833K-cpu](https://github.com/833K-cpu)
 
 ## Modrinth & Compatibility Notes
 

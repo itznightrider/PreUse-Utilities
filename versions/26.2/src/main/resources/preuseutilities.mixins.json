@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.preuse.preuseutilities.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ItemEntityRenderStateMixin",
+    "ItemEntityRendererMixin",
+    "LocalPlayerMixin",
+    "MultiPlayerGameModeMixin",
+    "CreativeModeInventoryScreenMixin",
+    "CreativeModeInventoryScreenAccessor",
+    "SkyRendererMixin",
+    "ClientClockManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

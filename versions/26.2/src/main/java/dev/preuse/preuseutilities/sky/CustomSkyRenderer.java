@@ -1,0 +1,101 @@
+package dev.preuse.preuseutilities.sky;
+
+import com.mojang.blaze3d.PrimitiveTopology;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+
+import java.util.Optional;
+import java.util.OptionalDouble;
+
+public final class CustomSkyRenderer {
+	private static final float ATLAS_W = 768.0F;
+	private static final float ATLAS_H = 512.0F;
+	private static final float FACE_SIZE = 256.0F;
+
+	private static GpuBuffer vertexBuffer;
+
+	private CustomSkyRenderer() {
+	}
+
+	private static GpuBuffer getOrCreateBuffer() {
+		if (vertexBuffer != null) {
+			return vertexBuffer;
+		}
+		try (ByteBufferBuilder allocator = ByteBufferBuilder.exactlySized(24 * DefaultVertexFormat.POSITION_TEX_COLOR.getVertexSize())) {
+			BufferBuilder builder = new BufferBuilder(allocator, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+			for (int i = 0; i < 6; i++) {
+				Matrix4f matrix = new Matrix4f();
+				switch (i) {
+					case 1 -> matrix.rotationX((float) (Math.PI / 2));
+					case 2 -> matrix.rotationX((float) (-Math.PI / 2));
+					case 3 -> matrix.rotationX((float) Math.PI);
+					case 4 -> matrix.rotationZ((float) (Math.PI / 2));
+					case 5 -> matrix.rotationZ((float) (-Math.PI / 2));
+					default -> { }
+				}
+				int col = i % 3;
+				int row = i / 3;
+				float u0 = (col * FACE_SIZE + 0.5F) / ATLAS_W;
+				float u1 = ((col + 1) * FACE_SIZE - 0.5F) / ATLAS_W;
+				float v0 = (row * FACE_SIZE + 0.5F) / ATLAS_H;
+				float v1 = ((row + 1) * FACE_SIZE - 0.5F) / ATLAS_H;
+
+				builder.addVertex(matrix, -100.0F, -100.0F, -100.0F).setUv(u0, v0).setColor(0xFFFFFFFF);
+				builder.addVertex(matrix, -100.0F, -100.0F, 100.0F).setUv(u0, v1).setColor(0xFFFFFFFF);
+				builder.addVertex(matrix, 100.0F, -100.0F, 100.0F).setUv(u1, v1).setColor(0xFFFFFFFF);
+				builder.addVertex(matrix, 100.0F, -100.0F, -100.0F).setUv(u1, v0).setColor(0xFFFFFFFF);
+			}
+			try (MeshData mesh = builder.buildOrThrow()) {
+				vertexBuffer = RenderSystem.getDevice().createBuffer(() -> "PreUse custom skybox", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, mesh.vertexBuffer());
+			}
+		}
+		return vertexBuffer;
+	}
+
+	public static void render(CustomSky sky, RenderTarget renderTarget) {
+		if (sky == null || !sky.isCustom() || renderTarget == null) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		AbstractTexture texture = client.getTextureManager().getTexture(sky.getTextureId());
+		RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+		GpuBuffer indexBuffer = indices.getBuffer(36);
+		GpuTextureView colorView = renderTarget.getColorTextureView();
+		GpuTextureView depthView = renderTarget.getDepthTextureView();
+		GpuBufferSlice transforms = RenderSystem.getDynamicUniforms()
+			.writeTransform(RenderSystem.getModelViewMatrixCopy(), new Vector4f(1.0F, 1.0F, 1.0F, 1.0F), new Vector3f(), new Matrix4f());
+
+		try (RenderPass pass = RenderSystem.getDevice()
+				.createCommandEncoder()
+				.createRenderPass(() -> "PreUse custom sky", colorView, Optional.empty(), depthView, OptionalDouble.empty())) {
+			pass.setPipeline(RenderPipelines.END_SKY);
+			RenderSystem.bindDefaultUniforms(pass);
+			pass.setUniform("DynamicTransforms", transforms);
+			pass.bindTexture("Sampler0", texture.getTextureView(), texture.getSampler());
+			pass.setVertexBuffer(0, getOrCreateBuffer().slice());
+			pass.setIndexBuffer(indexBuffer, indices.type());
+			pass.drawIndexed(36, 1, 0, 0, 0);
+		}
+	}
+
+	public static void close() {
+		if (vertexBuffer != null) {
+			vertexBuffer.close();
+			vertexBuffer = null;
+		}
+	}
+}
