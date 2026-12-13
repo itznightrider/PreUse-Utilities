@@ -23,5 +23,18 @@
   "gui.preuseutilities.preset.sunrise": "Sunrise",
   "gui.preuseutilities.preset.noon": "Noon",
   "gui.preuseutilities.preset.sunset": "Sunset",
-  "gui.preuseutilities.preset.night": "Night"
+  "gui.preuseutilities.preset.night": "Night",
+  "gui.preuseutilities.phase.sunrise": "Sunrise",
+  "gui.preuseutilities.phase.day": "Day",
+  "gui.preuseutilities.phase.sunset": "Sunset",
+  "gui.preuseutilities.phase.night": "Night",
+  "sky.preuseutilities.vanilla": "Vanilla / Off",
+  "sky.preuseutilities.galaxy": "Galaxy",
+  "sky.preuseutilities.milky_way": "Milky Way",
+  "sky.preuseutilities.beautiful_sunset": "Beautiful Sunset",
+  "sky.preuseutilities.aurora": "Aurora",
+  "sky.preuseutilities.anime_clouds": "Anime Clouds",
+  "sky.preuseutilities.crimson_night": "Crimson Night",
+  "sky.preuseutilities.cyberpunk": "Cyberpunk",
+  "sky.preuseutilities.neon_night": "Neon Night"
 }

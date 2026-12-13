@@ -3,6 +3,7 @@ package dev.preuse.preuseutilities.gui;
 import dev.preuse.preuseutilities.config.PreUseConfig;
 import dev.preuse.preuseutilities.sky.CustomSky;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 public class PreUseMenuScreen extends PreUseBaseScreen {
 	private enum Tab {
@@ -32,7 +34,11 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 		}
 	}
 
-	private record RowEntry(Item item, int x, int y, int width) {
+	/** Per-item data computed once (per language) instead of on every keystroke or frame. */
+	private record ItemEntry(Item item, ItemStack stack, String name, String searchName, String searchId) {
+	}
+
+	private record RowEntry(ItemEntry entry, String displayName, int x, int y, int width) {
 	}
 
 	private static final int ROW_HEIGHT = 22;
@@ -41,7 +47,10 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 
 	private static Tab activeTab = Tab.ITEM_UTILITIES;
 
-	private final List<Item> allItems;
+	private static List<ItemEntry> cachedEntries;
+	private static String cachedLanguage;
+
+	private final List<ItemEntry> allItems;
 	private final List<AbstractWidget> rowWidgets = new ArrayList<>();
 	private final List<RowEntry> visibleRows = new ArrayList<>();
 
@@ -49,6 +58,8 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 	private boolean showSelectedOnly = false;
 	private int page = 0;
 	private int totalPages = 1;
+	private Component pageLabel = Component.empty();
+	private Component skyHeader = Component.empty();
 
 	private int panelX;
 	private int panelY;
@@ -68,14 +79,28 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 
 	public PreUseMenuScreen(Screen parent) {
 		super(Component.translatable("gui.preuseutilities.title"), parent);
-		List<Item> items = new ArrayList<>();
-		for (Item item : BuiltInRegistries.ITEM) {
-			if (item != Items.AIR) {
-				items.add(item);
-			}
+		this.allItems = getItemEntries();
+	}
+
+	private static List<ItemEntry> getItemEntries() {
+		String language = Minecraft.getInstance().getLanguageManager().getSelected();
+		if (cachedEntries != null && Objects.equals(language, cachedLanguage)) {
+			return cachedEntries;
 		}
-		items.sort(Comparator.comparing(item -> item.getName(new ItemStack(item)).getString(), String.CASE_INSENSITIVE_ORDER));
-		this.allItems = List.copyOf(items);
+		List<ItemEntry> entries = new ArrayList<>();
+		for (Item item : BuiltInRegistries.ITEM) {
+			if (item == Items.AIR) {
+				continue;
+			}
+			ItemStack stack = new ItemStack(item);
+			String name = item.getName(stack).getString();
+			String id = BuiltInRegistries.ITEM.getKey(item).toString();
+			entries.add(new ItemEntry(item, stack, name, name.toLowerCase(Locale.ROOT), id.toLowerCase(Locale.ROOT)));
+		}
+		entries.sort(Comparator.comparing(ItemEntry::name, String.CASE_INSENSITIVE_ORDER));
+		cachedEntries = List.copyOf(entries);
+		cachedLanguage = language;
+		return cachedEntries;
 	}
 
 	@Override
@@ -153,7 +178,6 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 				} else {
 					config.setDropProtectionEnabled(next);
 				}
-				config.save();
 				button.setMessage(toggleText(masterKey, next));
 			}
 		).bounds(this.contentX, this.contentY, 134, 18).build());
@@ -173,6 +197,9 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 		searchField.setMaxLength(80);
 		searchField.setValue(this.query);
 		searchField.setResponder(newQuery -> {
+			if (newQuery.equals(this.query)) {
+				return;
+			}
 			this.query = newQuery;
 			this.page = 0;
 			rebuildItemRows();
@@ -224,20 +251,15 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 		boolean isScaleTab = activeTab == Tab.ITEM_UTILITIES;
 		String q = this.query.trim().toLowerCase(Locale.ROOT);
 
-		List<Item> filtered = new ArrayList<>();
-		for (Item item : this.allItems) {
-			boolean configured = isScaleTab ? config.isScaled(item) : config.isBlocked(item);
-			if (this.showSelectedOnly && !configured) {
+		List<ItemEntry> filtered = new ArrayList<>();
+		for (ItemEntry entry : this.allItems) {
+			if (this.showSelectedOnly && !(isScaleTab ? config.isScaled(entry.item()) : config.isBlocked(entry.item()))) {
 				continue;
 			}
-			if (!q.isEmpty()) {
-				String display = item.getName(new ItemStack(item)).getString().toLowerCase(Locale.ROOT);
-				String id = BuiltInRegistries.ITEM.getKey(item).toString().toLowerCase(Locale.ROOT);
-				if (!display.contains(q) && !id.contains(q)) {
-					continue;
-				}
+			if (!q.isEmpty() && !entry.searchName().contains(q) && !entry.searchId().contains(q)) {
+				continue;
 			}
-			filtered.add(item);
+			filtered.add(entry);
 		}
 
 		int rowsStartY = this.contentY + 23;
@@ -245,6 +267,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 		int rowsPerPage = Math.max(1, (rowsEndY - rowsStartY) / ROW_HEIGHT);
 		this.totalPages = Math.max(1, (filtered.size() + rowsPerPage - 1) / rowsPerPage);
 		this.page = Math.clamp(this.page, 0, this.totalPages - 1);
+		this.pageLabel = Component.translatable("gui.preuseutilities.page", this.page + 1, this.totalPages);
 
 		if (this.prevButton != null) {
 			this.prevButton.active = this.page > 0;
@@ -253,16 +276,18 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			this.nextButton.active = this.page < this.totalPages - 1;
 		}
 
+		int maxNameW = Math.max(24, isScaleTab ? this.contentW - 166 : this.contentW - 104);
 		int startIdx = this.page * rowsPerPage;
 		int endIdx = Math.min(filtered.size(), startIdx + rowsPerPage);
 		for (int i = startIdx; i < endIdx; i++) {
-			Item item = filtered.get(i);
+			ItemEntry entry = filtered.get(i);
 			int rowY = rowsStartY + (i - startIdx) * ROW_HEIGHT;
-			this.visibleRows.add(new RowEntry(item, this.contentX, rowY, this.contentW));
+			String displayName = this.font.plainSubstrByWidth(entry.name(), maxNameW);
+			this.visibleRows.add(new RowEntry(entry, displayName, this.contentX, rowY, this.contentW));
 			if (isScaleTab) {
-				addScaleRowWidgets(item, this.contentX, rowY, this.contentW);
+				addScaleRowWidgets(entry.item(), this.contentX, rowY, this.contentW);
 			} else {
-				addDropRowWidgets(item, this.contentX, rowY, this.contentW);
+				addDropRowWidgets(entry.item(), this.contentX, rowY, this.contentW);
 			}
 		}
 	}
@@ -286,7 +311,6 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			norm -> {
 				if (config.isScaled(item)) {
 					config.setScale(item, normToScale(norm));
-					config.save();
 				}
 			}
 		);
@@ -301,7 +325,6 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 				} else {
 					config.setScale(item, normToScale(slider.getNormalizedValue()));
 				}
-				config.save();
 				rebuildItemRows();
 			}
 		).bounds(rowX + rowW - toggleW - 2, rowY + 2, toggleW, 18).build());
@@ -317,7 +340,6 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			button -> {
 				boolean next = !config.isBlocked(item);
 				config.setBlocked(item, next);
-				config.save();
 				button.setMessage(blockedText(next));
 				if (this.showSelectedOnly && !next) {
 					rebuildItemRows();
@@ -330,6 +352,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 		PreUseConfig config = PreUseConfig.get();
 		CustomSky[] skies = CustomSky.values();
 		CustomSky activeSky = config.getCustomSky();
+		this.skyHeader = Component.translatable("gui.preuseutilities.sky.selected", activeSky.getDisplayName());
 
 		int cols = 3;
 		int gap = 4;
@@ -349,7 +372,6 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 				skyButtonText(sky, selected),
 				b -> {
 					config.setCustomSky(sky);
-					config.save();
 					this.rebuildWidgets();
 				}
 			).bounds(bx, by, btnW, btnH).build();
@@ -368,7 +390,6 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			button -> {
 				boolean next = !config.isTimeOverrideEnabled();
 				config.setTimeOverrideEnabled(next);
-				config.save();
 				button.setMessage(toggleText("gui.preuseutilities.time_override", next));
 				if (this.timeSlider != null) {
 					this.timeSlider.active = next;
@@ -386,10 +407,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			18,
 			ticksToNorm(overrideTicks),
 			norm -> formatTimeLabel(normToTicks(norm)),
-			norm -> {
-				config.setTimeOverrideTicks(normToTicks(norm));
-				config.save();
-			}
+			norm -> config.setTimeOverrideTicks(normToTicks(norm))
 		));
 		this.timeSlider.active = overrideOn;
 
@@ -405,9 +423,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 		Button btn = Button.builder(
 			Component.translatable(key),
 			button -> {
-				PreUseConfig config = PreUseConfig.get();
-				config.setTimeOverrideTicks(ticks);
-				config.save();
+				PreUseConfig.get().setTimeOverrideTicks(ticks);
 				if (this.timeSlider != null) {
 					this.timeSlider.setNormalizedValue(ticksToNorm(ticks));
 				}
@@ -457,9 +473,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 		}
 
 		if (activeTab == Tab.CUSTOM_SKIES) {
-			CustomSky activeSky = PreUseConfig.get().getCustomSky();
-			Component header = Component.translatable("gui.preuseutilities.sky.selected", activeSky.getDisplayName());
-			graphics.text(this.font, header, this.contentX, this.contentY + 2, 0xFFCCCCCC, true);
+			graphics.text(this.font, this.skyHeader, this.contentX, this.contentY + 2, 0xFFCCCCCC, true);
 
 			if (this.selectedSkyButton != null) {
 				graphics.outline(
@@ -471,19 +485,11 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 				);
 			}
 		} else {
-			int maxNameW = activeTab == Tab.ITEM_UTILITIES ? this.contentW - 166 : this.contentW - 104;
 			for (RowEntry row : this.visibleRows) {
-				graphics.item(new ItemStack(row.item), row.x + 2, row.y + 3);
-				String name = this.font.plainSubstrByWidth(row.item.getName(new ItemStack(row.item)).getString(), Math.max(24, maxNameW));
-				graphics.text(this.font, name, row.x + 22, row.y + 7, 0xFFFFFFFF, true);
+				graphics.item(row.entry.stack(), row.x + 2, row.y + 3);
+				graphics.text(this.font, row.displayName, row.x + 22, row.y + 7, 0xFFFFFFFF, true);
 			}
-			graphics.centeredText(
-				this.font,
-				Component.translatable("gui.preuseutilities.page", this.page + 1, this.totalPages),
-				this.panelX + this.panelW / 2,
-				this.contentBottom - 13,
-				0xFFCCCCCC
-			);
+			graphics.centeredText(this.font, this.pageLabel, this.panelX + this.panelW / 2, this.contentBottom - 13, 0xFFCCCCCC);
 		}
 	}
 
@@ -524,8 +530,8 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 
 	private static Component skyButtonText(CustomSky sky, boolean selected) {
 		return selected
-			? Component.literal(sky.getDisplayName()).withStyle(ChatFormatting.GREEN)
-			: Component.literal(sky.getDisplayName());
+			? sky.getDisplayName().copy().withStyle(ChatFormatting.GREEN)
+			: sky.getDisplayName();
 	}
 
 	private static double scaleToNorm(float scale) {
@@ -547,16 +553,16 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 	}
 
 	private static Component formatTimeLabel(long ticks) {
-		String phase;
+		String phaseKey;
 		if (ticks < 2000 || ticks >= 23000) {
-			phase = "Sunrise";
+			phaseKey = "gui.preuseutilities.phase.sunrise";
 		} else if (ticks < 11000) {
-			phase = "Day";
+			phaseKey = "gui.preuseutilities.phase.day";
 		} else if (ticks < 14000) {
-			phase = "Sunset";
+			phaseKey = "gui.preuseutilities.phase.sunset";
 		} else {
-			phase = "Night";
+			phaseKey = "gui.preuseutilities.phase.night";
 		}
-		return Component.translatable("gui.preuseutilities.time_value", ticks, phase);
+		return Component.translatable("gui.preuseutilities.time_value", ticks, Component.translatable(phaseKey));
 	}
 }

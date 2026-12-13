@@ -23,7 +23,7 @@ public abstract class PreUseBaseScreen extends Screen {
 
 	@Override
 	public void removed() {
-		PreUseConfig.get().save();
+		PreUseConfig.get().saveIfDirty();
 	}
 
 	protected Screen rootParent() {

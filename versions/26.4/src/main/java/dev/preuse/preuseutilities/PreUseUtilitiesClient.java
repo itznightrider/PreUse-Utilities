@@ -60,7 +60,7 @@ public class PreUseUtilitiesClient implements ClientModInitializer {
 			})
 		);
 
-		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> PreUseConfig.get().save());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> PreUseConfig.get().saveIfDirty());
 	}
 
 	private static boolean canOpenFrom(Screen screen) {

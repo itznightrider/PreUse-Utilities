@@ -20,6 +20,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,6 +28,14 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Client config.
+ *
+ * <p>Reads happen on hot render paths (every item entity, every sky draw, every time-of-day query), so all
+ * getters are lock-free: they read volatile fields or immutable snapshots that are swapped on write.
+ * Writes are rare (menu interactions) and synchronized. Changes are only written to disk via
+ * {@link #saveIfDirty()}, which is called when the menu closes and when the client stops.</p>
+ */
 public final class PreUseConfig {
 	public static final float DEFAULT_SCALE = 2.0f;
 	public static final float MIN_SCALE = 1.0f;
@@ -37,16 +46,21 @@ public final class PreUseConfig {
 	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("preuseutilities.json");
 	private static final PreUseConfig INSTANCE = new PreUseConfig();
 
-	private boolean enlargeEnabled = true;
-	private boolean dropProtectionEnabled = true;
-	private String customSky = CustomSky.VANILLA.name();
-	private boolean timeOverrideEnabled = false;
-	private long timeOverrideTicks = 18000L;
-	private Map<String, Float> itemScales = new LinkedHashMap<>();
-	private Set<String> blockedItems = new LinkedHashSet<>();
+	private volatile boolean enlargeEnabled = true;
+	private volatile boolean dropProtectionEnabled = true;
+	private volatile CustomSky customSky = CustomSky.VANILLA;
+	private volatile boolean timeOverrideEnabled = false;
+	private volatile long timeOverrideTicks = 18000L;
 
-	private transient final Map<Item, Float> scaleCache = new HashMap<>();
-	private transient final Set<Item> blockedCache = new HashSet<>();
+	// Persisted (string-keyed) data, only touched while holding the lock.
+	private final Map<String, Float> itemScales = new LinkedHashMap<>();
+	private final Set<String> blockedItems = new LinkedHashSet<>();
+
+	// Immutable snapshots for lock-free reads; replaced (never mutated) on write.
+	private volatile Map<Item, Float> scaleCache = Collections.emptyMap();
+	private volatile Set<Item> blockedCache = Collections.emptySet();
+
+	private boolean dirty = false;
 
 	private PreUseConfig() {
 	}
@@ -57,8 +71,9 @@ public final class PreUseConfig {
 
 	public synchronized void load() {
 		if (!Files.exists(CONFIG_PATH)) {
-			rebuildCaches();
-			save();
+			resetToDefaults();
+			this.dirty = true;
+			saveIfDirty();
 			return;
 		}
 
@@ -67,31 +82,61 @@ public final class PreUseConfig {
 			if (data != null) {
 				this.enlargeEnabled = data.enlargeEnabled;
 				this.dropProtectionEnabled = data.dropProtectionEnabled;
-				this.customSky = CustomSky.byName(data.customSky).name();
+				this.customSky = CustomSky.byName(data.customSky);
 				this.timeOverrideEnabled = data.timeOverrideEnabled;
 				this.timeOverrideTicks = clampTimeTicks(data.timeOverrideTicks);
-				this.itemScales = data.itemScales != null ? new LinkedHashMap<>(data.itemScales) : new LinkedHashMap<>();
-				this.blockedItems = data.blockedItems != null ? new LinkedHashSet<>(data.blockedItems) : new LinkedHashSet<>();
+				this.itemScales.clear();
+				if (data.itemScales != null) {
+					this.itemScales.putAll(data.itemScales);
+				}
+				this.blockedItems.clear();
+				if (data.blockedItems != null) {
+					this.blockedItems.addAll(data.blockedItems);
+				}
+			} else {
+				resetToDefaults();
 			}
 		} catch (IOException | JsonParseException e) {
 			PreUseUtilitiesClient.LOGGER.warn("Failed to load config from {}, using defaults", CONFIG_PATH, e);
-			this.enlargeEnabled = true;
-			this.dropProtectionEnabled = true;
-			this.customSky = CustomSky.VANILLA.name();
-			this.timeOverrideEnabled = false;
-			this.timeOverrideTicks = 18000L;
-			this.itemScales = new LinkedHashMap<>();
-			this.blockedItems = new LinkedHashSet<>();
+			backupBrokenConfig();
+			resetToDefaults();
 		}
 
 		rebuildCaches();
+		this.dirty = false;
 	}
 
-	public synchronized void save() {
+	private void resetToDefaults() {
+		this.enlargeEnabled = true;
+		this.dropProtectionEnabled = true;
+		this.customSky = CustomSky.VANILLA;
+		this.timeOverrideEnabled = false;
+		this.timeOverrideTicks = 18000L;
+		this.itemScales.clear();
+		this.blockedItems.clear();
+		rebuildCaches();
+	}
+
+	/** Keeps a copy of an unreadable config so the user's settings are not silently lost on the next save. */
+	private static void backupBrokenConfig() {
+		Path backup = CONFIG_PATH.resolveSibling(CONFIG_PATH.getFileName() + ".bak");
+		try {
+			Files.copy(CONFIG_PATH, backup, StandardCopyOption.REPLACE_EXISTING);
+			PreUseUtilitiesClient.LOGGER.warn("Backed up unreadable config to {}", backup);
+		} catch (IOException e) {
+			PreUseUtilitiesClient.LOGGER.error("Failed to back up unreadable config to {}", backup, e);
+		}
+	}
+
+	/** Writes the config to disk if anything changed since the last load or save. */
+	public synchronized void saveIfDirty() {
+		if (!this.dirty) {
+			return;
+		}
 		ConfigData data = new ConfigData();
 		data.enlargeEnabled = this.enlargeEnabled;
 		data.dropProtectionEnabled = this.dropProtectionEnabled;
-		data.customSky = CustomSky.byName(this.customSky).name();
+		data.customSky = this.customSky.name();
 		data.timeOverrideEnabled = this.timeOverrideEnabled;
 		data.timeOverrideTicks = clampTimeTicks(this.timeOverrideTicks);
 		data.itemScales = new LinkedHashMap<>(this.itemScales);
@@ -111,27 +156,30 @@ public final class PreUseConfig {
 			} catch (AtomicMoveNotSupportedException e) {
 				Files.move(tempPath, CONFIG_PATH, StandardCopyOption.REPLACE_EXISTING);
 			}
+			this.dirty = false;
 		} catch (IOException e) {
 			PreUseUtilitiesClient.LOGGER.error("Failed to save config to {}", CONFIG_PATH, e);
 		}
 	}
 
 	private void rebuildCaches() {
-		scaleCache.clear();
-		for (Map.Entry<String, Float> entry : itemScales.entrySet()) {
+		Map<Item, Float> scales = new HashMap<>();
+		for (Map.Entry<String, Float> entry : this.itemScales.entrySet()) {
 			Item item = resolveItem(entry.getKey());
 			if (item != null && entry.getValue() != null) {
-				scaleCache.put(item, clampScale(entry.getValue()));
+				scales.put(item, clampScale(entry.getValue()));
 			}
 		}
+		this.scaleCache = Collections.unmodifiableMap(scales);
 
-		blockedCache.clear();
-		for (String idStr : blockedItems) {
+		Set<Item> blocked = new HashSet<>();
+		for (String idStr : this.blockedItems) {
 			Item item = resolveItem(idStr);
 			if (item != null) {
-				blockedCache.add(item);
+				blocked.add(item);
 			}
 		}
+		this.blockedCache = Collections.unmodifiableSet(blocked);
 	}
 
 	private static Item resolveItem(String idString) {
@@ -155,103 +203,137 @@ public final class PreUseConfig {
 		return Math.max(0L, Math.min(24000L, ticks));
 	}
 
-	public synchronized float getScale(ItemStack stack) {
-		if (!enlargeEnabled || stack == null || stack.isEmpty()) {
+	// ---- Lock-free reads ----
+
+	public float getScale(ItemStack stack) {
+		if (!this.enlargeEnabled || stack == null || stack.isEmpty()) {
 			return 1.0f;
 		}
-		return scaleCache.getOrDefault(stack.getItem(), 1.0f);
+		Float scale = this.scaleCache.get(stack.getItem());
+		return scale != null ? scale : 1.0f;
 	}
 
-	public synchronized float getConfiguredScale(Item item) {
-		return scaleCache.getOrDefault(item, DEFAULT_SCALE);
+	public float getConfiguredScale(Item item) {
+		Float scale = this.scaleCache.get(item);
+		return scale != null ? scale : DEFAULT_SCALE;
 	}
 
-	public synchronized boolean isScaled(Item item) {
-		return scaleCache.containsKey(item);
+	public boolean isScaled(Item item) {
+		return this.scaleCache.containsKey(item);
 	}
+
+	public boolean isDropBlocked(ItemStack stack) {
+		if (!this.dropProtectionEnabled || stack == null || stack.isEmpty()) {
+			return false;
+		}
+		return this.blockedCache.contains(stack.getItem());
+	}
+
+	public boolean isBlocked(Item item) {
+		return this.blockedCache.contains(item);
+	}
+
+	public boolean isEnlargeEnabled() {
+		return this.enlargeEnabled;
+	}
+
+	public boolean isDropProtectionEnabled() {
+		return this.dropProtectionEnabled;
+	}
+
+	public CustomSky getCustomSky() {
+		return this.customSky;
+	}
+
+	public boolean isTimeOverrideEnabled() {
+		return this.timeOverrideEnabled;
+	}
+
+	public long getTimeOverrideTicks() {
+		return this.timeOverrideTicks;
+	}
+
+	// ---- Writes (in memory only; persisted by saveIfDirty) ----
 
 	public synchronized void setScale(Item item, float scale) {
 		if (item == null || item == Items.AIR) {
 			return;
 		}
 		float normalized = clampScale(scale);
-		Identifier id = BuiltInRegistries.ITEM.getKey(item);
-		itemScales.put(id.toString(), normalized);
-		scaleCache.put(item, normalized);
+		Float current = this.scaleCache.get(item);
+		if (current != null && current == normalized) {
+			return;
+		}
+		this.itemScales.put(BuiltInRegistries.ITEM.getKey(item).toString(), normalized);
+		Map<Item, Float> scales = new HashMap<>(this.scaleCache);
+		scales.put(item, normalized);
+		this.scaleCache = Collections.unmodifiableMap(scales);
+		this.dirty = true;
 	}
 
 	public synchronized void removeScale(Item item) {
-		if (item == null || item == Items.AIR) {
+		if (item == null || !this.scaleCache.containsKey(item)) {
 			return;
 		}
-		Identifier id = BuiltInRegistries.ITEM.getKey(item);
-		itemScales.remove(id.toString());
-		scaleCache.remove(item);
-	}
-
-	public synchronized boolean isDropBlocked(ItemStack stack) {
-		if (!dropProtectionEnabled || stack == null || stack.isEmpty()) {
-			return false;
-		}
-		return blockedCache.contains(stack.getItem());
-	}
-
-	public synchronized boolean isBlocked(Item item) {
-		return blockedCache.contains(item);
+		this.itemScales.remove(BuiltInRegistries.ITEM.getKey(item).toString());
+		Map<Item, Float> scales = new HashMap<>(this.scaleCache);
+		scales.remove(item);
+		this.scaleCache = Collections.unmodifiableMap(scales);
+		this.dirty = true;
 	}
 
 	public synchronized void setBlocked(Item item, boolean blocked) {
-		if (item == null || item == Items.AIR) {
+		if (item == null || item == Items.AIR || this.blockedCache.contains(item) == blocked) {
 			return;
 		}
 		String id = BuiltInRegistries.ITEM.getKey(item).toString();
+		Set<Item> next = new HashSet<>(this.blockedCache);
 		if (blocked) {
-			blockedItems.add(id);
-			blockedCache.add(item);
+			this.blockedItems.add(id);
+			next.add(item);
 		} else {
-			blockedItems.remove(id);
-			blockedCache.remove(item);
+			this.blockedItems.remove(id);
+			next.remove(item);
 		}
-	}
-
-	public synchronized boolean isEnlargeEnabled() {
-		return enlargeEnabled;
+		this.blockedCache = Collections.unmodifiableSet(next);
+		this.dirty = true;
 	}
 
 	public synchronized void setEnlargeEnabled(boolean enlargeEnabled) {
-		this.enlargeEnabled = enlargeEnabled;
-	}
-
-	public synchronized boolean isDropProtectionEnabled() {
-		return dropProtectionEnabled;
+		if (this.enlargeEnabled != enlargeEnabled) {
+			this.enlargeEnabled = enlargeEnabled;
+			this.dirty = true;
+		}
 	}
 
 	public synchronized void setDropProtectionEnabled(boolean dropProtectionEnabled) {
-		this.dropProtectionEnabled = dropProtectionEnabled;
-	}
-
-	public synchronized CustomSky getCustomSky() {
-		return CustomSky.byName(this.customSky);
+		if (this.dropProtectionEnabled != dropProtectionEnabled) {
+			this.dropProtectionEnabled = dropProtectionEnabled;
+			this.dirty = true;
+		}
 	}
 
 	public synchronized void setCustomSky(CustomSky sky) {
-		this.customSky = (sky != null ? sky : CustomSky.VANILLA).name();
-	}
-
-	public synchronized boolean isTimeOverrideEnabled() {
-		return timeOverrideEnabled;
+		CustomSky next = sky != null ? sky : CustomSky.VANILLA;
+		if (this.customSky != next) {
+			this.customSky = next;
+			this.dirty = true;
+		}
 	}
 
 	public synchronized void setTimeOverrideEnabled(boolean timeOverrideEnabled) {
-		this.timeOverrideEnabled = timeOverrideEnabled;
-	}
-
-	public synchronized long getTimeOverrideTicks() {
-		return timeOverrideTicks;
+		if (this.timeOverrideEnabled != timeOverrideEnabled) {
+			this.timeOverrideEnabled = timeOverrideEnabled;
+			this.dirty = true;
+		}
 	}
 
 	public synchronized void setTimeOverrideTicks(long timeOverrideTicks) {
-		this.timeOverrideTicks = clampTimeTicks(timeOverrideTicks);
+		long clamped = clampTimeTicks(timeOverrideTicks);
+		if (this.timeOverrideTicks != clamped) {
+			this.timeOverrideTicks = clamped;
+			this.dirty = true;
+		}
 	}
 
 	private static final class ConfigData {

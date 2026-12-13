@@ -22,6 +22,8 @@ public final class CustomSkyRenderer {
 	private static final float FACE_SIZE = 256.0F;
 
 	private static GpuBuffer vertexBuffer;
+	// Looked up once instead of building the pipeline parameters every frame.
+	private static RenderPipeline pipeline;
 
 	private CustomSkyRenderer() {
 	}
@@ -71,7 +73,9 @@ public final class CustomSkyRenderer {
 		GpuBuffer indexBuffer = indices.getBuffer(36);
 		GpuBufferSlice transforms = RenderSystem.getDynamicUniforms()
 			.writeTransform(RenderSystem.getModelViewMatrixCopy());
-		RenderPipeline pipeline = RenderPipelines.sky(new RenderPipelines.SkyParameters(SkyRenderer.SkyElement.END_SKY));
+		if (pipeline == null) {
+			pipeline = RenderPipelines.sky(new RenderPipelines.SkyParameters(SkyRenderer.SkyElement.END_SKY));
+		}
 
 		pass.pushDebugGroup(() -> "PreUse custom sky");
 		pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));

@@ -1,33 +1,34 @@
 package dev.preuse.preuseutilities.sky;
 
 import dev.preuse.preuseutilities.PreUseUtilitiesClient;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 import java.util.Locale;
 
 public enum CustomSky {
-	VANILLA("Vanilla / Off", null),
-	GALAXY("Galaxy", "galaxy"),
-	MILKY_WAY("Milky Way", "milky_way"),
-	BEAUTIFUL_SUNSET("Beautiful Sunset", "beautiful_sunset"),
-	AURORA("Aurora", "aurora"),
-	ANIME_CLOUDS("Anime Clouds", "anime_clouds"),
-	CRIMSON_NIGHT("Crimson Night", "crimson_night"),
-	CYBERPUNK("Cyberpunk", "cyberpunk"),
-	NEON_NIGHT("Neon Night", "neon_night");
+	VANILLA("vanilla", false),
+	GALAXY("galaxy", true),
+	MILKY_WAY("milky_way", true),
+	BEAUTIFUL_SUNSET("beautiful_sunset", true),
+	AURORA("aurora", true),
+	ANIME_CLOUDS("anime_clouds", true),
+	CRIMSON_NIGHT("crimson_night", true),
+	CYBERPUNK("cyberpunk", true),
+	NEON_NIGHT("neon_night", true);
 
-	private final String displayName;
+	private final String translationKey;
 	private final Identifier textureId;
 
-	CustomSky(String displayName, String textureKey) {
-		this.displayName = displayName;
-		this.textureId = textureKey == null
-			? null
-			: Identifier.of(PreUseUtilitiesClient.MOD_ID, "textures/sky/" + textureKey + ".png");
+	CustomSky(String key, boolean hasTexture) {
+		this.translationKey = "sky.preuseutilities." + key;
+		this.textureId = hasTexture
+			? Identifier.of(PreUseUtilitiesClient.MOD_ID, "textures/sky/" + key + ".png")
+			: null;
 	}
 
-	public String getDisplayName() {
-		return this.displayName;
+	public Text getDisplayName() {
+		return Text.translatable(this.translationKey);
 	}
 
 	public Identifier getTextureId() {

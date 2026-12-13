@@ -25,6 +25,11 @@ public final class CustomSkyRenderer {
 	private static final float ATLAS_H = 512.0F;
 	private static final float FACE_SIZE = 256.0F;
 
+	// Constant uniform inputs, shared instead of allocated every frame.
+	private static final Vector4f WHITE = new Vector4f(1.0F, 1.0F, 1.0F, 1.0F);
+	private static final Vector3f NO_OFFSET = new Vector3f();
+	private static final Matrix4f IDENTITY = new Matrix4f();
+
 	private static GpuBuffer vertexBuffer;
 
 	private CustomSkyRenderer() {
@@ -76,7 +81,7 @@ public final class CustomSkyRenderer {
 		GpuTextureView colorView = client.getFramebuffer().getColorAttachmentView();
 		GpuTextureView depthView = client.getFramebuffer().getDepthAttachmentView();
 		GpuBufferSlice transforms = RenderSystem.getDynamicUniforms()
-			.write(RenderSystem.getModelViewMatrix(), new Vector4f(1.0F, 1.0F, 1.0F, 1.0F), new Vector3f(), new Matrix4f());
+			.write(RenderSystem.getModelViewMatrix(), WHITE, NO_OFFSET, IDENTITY);
 
 		try (RenderPass pass = RenderSystem.getDevice()
 				.createCommandEncoder()

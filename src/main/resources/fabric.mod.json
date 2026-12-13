@@ -15,6 +15,11 @@
       }
     }
   ],
+  "contact": {
+    "homepage": "https://github.com/itznightrider/PreUse-Utilities",
+    "sources": "https://github.com/itznightrider/PreUse-Utilities",
+    "issues": "https://github.com/itznightrider/PreUse-Utilities/issues"
+  },
   "license": "MIT",
   "environment": "client",
   "entrypoints": {

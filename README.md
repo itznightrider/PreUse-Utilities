@@ -42,11 +42,13 @@ Client-side Fabric mod for **Minecraft 1.21.11** and **26.1 – 26.4** featuring
 
 ## Configuration
 
-All settings and item lists are automatically saved to:
+All settings and item lists are saved when you close the menu (and when the game exits) to:
 
 ```text
 <minecraft-instance>/config/preuseutilities.json
 ```
+
+If the file can't be read (for example after a manual edit with a typo), the mod backs it up to `preuseutilities.json.bak` before falling back to defaults, so your settings aren't lost.
 
 Example format:
 
@@ -76,7 +78,7 @@ Allowed `customSky` values: `VANILLA`, `GALAXY`, `MILKY_WAY`, `BEAUTIFUL_SUNSET`
 ## Installation
 
 1. Install Fabric Loader for your Minecraft version (`1.21.11` or `26.1`–`26.4`).
-2. Place the matching `preuseutilities-1.3.0+mc<version>.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
+2. Place the matching `preuseutilities-1.3.1+mc<version>.jar` and the Fabric API jar into your `.minecraft/mods/` folder.
 3. Launch Minecraft.
 
 ## Building from Source
