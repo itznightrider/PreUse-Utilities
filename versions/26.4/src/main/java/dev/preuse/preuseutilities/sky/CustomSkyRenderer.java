@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 
 public final class CustomSkyRenderer {
@@ -24,6 +25,8 @@ public final class CustomSkyRenderer {
 	private static GpuBuffer vertexBuffer;
 	// Looked up once instead of building the pipeline parameters every frame.
 	private static RenderPipeline pipeline;
+	private static TextureHandle preparedTexture;
+	private static Identifier preparedTextureId;
 
 	private CustomSkyRenderer() {
 	}
@@ -63,12 +66,31 @@ public final class CustomSkyRenderer {
 		return vertexBuffer;
 	}
 
-	public static void render(CustomSky sky, RenderPass pass) {
-		if (sky == null || !sky.isCustom() || pass == null) {
+	/**
+	 * Loads the sky texture and creates the vertex buffer. Uploads are not allowed while a render pass is
+	 * open, so this runs every client tick (outside rendering) instead of inside {@link #render}.
+	 */
+	public static void prepare(CustomSky sky) {
+		if (sky == null || !sky.isCustom()) {
 			return;
 		}
-		Minecraft client = Minecraft.getInstance();
-		TextureHandle texture = client.getTextureManager().getTexture(sky.getTextureId());
+		getOrCreateBuffer();
+		Identifier id = sky.getTextureId();
+		preparedTexture = Minecraft.getInstance().getTextureManager().getTexture(id);
+		preparedTextureId = id;
+	}
+
+	/** Whether {@link #render} can draw this sky without uploading anything. */
+	public static boolean isReady(CustomSky sky) {
+		return sky != null && sky.isCustom() && vertexBuffer != null && preparedTexture != null
+			&& sky.getTextureId().equals(preparedTextureId);
+	}
+
+	public static void render(CustomSky sky, RenderPass pass) {
+		if (pass == null || !isReady(sky)) {
+			return;
+		}
+		TextureHandle texture = preparedTexture;
 		RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
 		GpuBuffer indexBuffer = indices.getBuffer(36);
 		GpuBufferSlice transforms = RenderSystem.getDynamicUniforms()
@@ -82,13 +104,15 @@ public final class CustomSkyRenderer {
 		RenderSystem.bindDefaultUniforms(pass);
 		pass.setUniform("DynamicTransforms", transforms);
 		pass.setUniform("Sampler0", texture.textureView(), texture.sampler());
-		pass.setVertexBuffer(0, getOrCreateBuffer().slice());
+		pass.setVertexBuffer(0, vertexBuffer.slice());
 		pass.setIndexBuffer(indexBuffer, indices.type());
 		pass.drawIndexed(36, 1, 0, 0, 0);
 		pass.popDebugGroup();
 	}
 
 	public static void close() {
+		preparedTexture = null;
+		preparedTextureId = null;
 		if (vertexBuffer != null) {
 			vertexBuffer.close();
 			vertexBuffer = null;

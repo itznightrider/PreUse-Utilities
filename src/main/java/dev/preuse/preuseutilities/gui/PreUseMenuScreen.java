@@ -36,10 +36,11 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 	}
 
 	/** Per-item data computed once (per language) instead of on every keystroke or frame. */
-	private record ItemEntry(Item item, ItemStack stack, String name, String searchName, String searchId) {
+	private record ItemEntry(Item item, String name, String searchName, String searchId) {
 	}
 
-	private record RowEntry(ItemEntry entry, String displayName, int x, int y, int width) {
+	/** A visible row; the icon stack is created when the page is built, not every frame. */
+	private record RowEntry(ItemEntry entry, ItemStack stack, String displayName, int x, int y, int width) {
 	}
 
 	private static final int ROW_HEIGHT = 22;
@@ -95,7 +96,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			}
 			String name = item.getName().getString();
 			String id = Registries.ITEM.getId(item).toString();
-			entries.add(new ItemEntry(item, new ItemStack(item), name, name.toLowerCase(Locale.ROOT), id.toLowerCase(Locale.ROOT)));
+			entries.add(new ItemEntry(item, name, name.toLowerCase(Locale.ROOT), id.toLowerCase(Locale.ROOT)));
 		}
 		entries.sort(Comparator.comparing(ItemEntry::name, String.CASE_INSENSITIVE_ORDER));
 		cachedEntries = List.copyOf(entries);
@@ -284,7 +285,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			ItemEntry entry = filtered.get(i);
 			int rowY = rowsStartY + (i - startIdx) * ROW_HEIGHT;
 			String displayName = this.textRenderer.trimToWidth(entry.name(), maxNameW);
-			this.visibleRows.add(new RowEntry(entry, displayName, this.contentX, rowY, this.contentW));
+			this.visibleRows.add(new RowEntry(entry, new ItemStack(entry.item()), displayName, this.contentX, rowY, this.contentW));
 			if (isScaleTab) {
 				addScaleRowWidgets(entry.item(), this.contentX, rowY, this.contentW);
 			} else {
@@ -489,7 +490,7 @@ public class PreUseMenuScreen extends PreUseBaseScreen {
 			}
 		} else {
 			for (RowEntry row : this.visibleRows) {
-				context.drawItem(row.entry.stack(), row.x + 2, row.y + 3);
+				context.drawItem(row.stack, row.x + 2, row.y + 3);
 				context.drawTextWithShadow(this.textRenderer, row.displayName, row.x + 22, row.y + 7, 0xFFFFFFFF);
 			}
 			context.drawCenteredTextWithShadow(this.textRenderer, this.pageLabel, this.panelX + this.panelW / 2, this.contentBottom - 13, 0xFFCCCCCC);

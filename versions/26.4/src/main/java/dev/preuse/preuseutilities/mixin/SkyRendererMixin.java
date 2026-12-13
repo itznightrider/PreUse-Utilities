@@ -18,7 +18,7 @@ public class SkyRendererMixin {
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
 	private void preuse$renderCustomSky(SkyRenderState state, RenderPass pass, Vector4f fogColor, CallbackInfo ci) {
 		CustomSky sky = PreUseConfig.get().getCustomSky();
-		if (sky.isCustom() && state != null && state.skybox != DimensionType.Skybox.NONE) {
+		if (CustomSkyRenderer.isReady(sky) && state != null && state.skybox != DimensionType.Skybox.NONE) {
 			CustomSkyRenderer.render(sky, pass);
 			ci.cancel();
 		}

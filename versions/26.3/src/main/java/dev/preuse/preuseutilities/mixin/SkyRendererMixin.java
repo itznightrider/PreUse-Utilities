@@ -30,7 +30,7 @@ public class SkyRendererMixin {
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
 	private void preuse$renderCustomSky(GpuBufferSlice fogBuffer, SkyRenderState state, CallbackInfo ci) {
 		CustomSky sky = PreUseConfig.get().getCustomSky();
-		if (sky.isCustom() && state != null && state.skybox != DimensionType.Skybox.NONE) {
+		if (CustomSkyRenderer.isReady(sky) && state != null && state.skybox != DimensionType.Skybox.NONE) {
 			RenderSystem.setShaderFog(fogBuffer);
 			GpuTextureView colorView = this.renderTarget.getColorTextureView();
 			GpuTextureView depthView = this.renderTarget.getDepthTextureView();

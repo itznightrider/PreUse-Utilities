@@ -5,6 +5,7 @@ import dev.preuse.preuseutilities.config.PreUseConfig;
 import dev.preuse.preuseutilities.gui.PreUseBaseScreen;
 import dev.preuse.preuseutilities.gui.PreUseMenuScreen;
 import dev.preuse.preuseutilities.mixin.CreativeModeInventoryScreenAccessor;
+import dev.preuse.preuseutilities.sky.CustomSkyRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -43,6 +44,7 @@ public class PreUseUtilitiesClient implements ClientModInitializer {
 		));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			CustomSkyRenderer.prepare(PreUseConfig.get().getCustomSky());
 			while (openMenuKey.consumeClick()) {
 				if (client.gui.screen() == null) {
 					client.gui.setScreen(new PreUseMenuScreen(null));
